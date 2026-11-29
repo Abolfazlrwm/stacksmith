@@ -6,6 +6,54 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.2.9] — 2026-11-29
+
+The integration release: the demo gets a second home on Vercel, and
+everything is wired together — repo → demo → CI → README. No app,
+deploy, or UI changes to the product itself.
+
+### Added — Vercel mirror of the demo
+
+- **The interactive demo now lives at
+  [stacksmith-demo.vercel.app](https://stacksmith-demo.vercel.app)**
+  alongside GitHub Pages. Same single self-contained file
+  (`app/templates/demo.html`, 52 KB, zero backend calls); Vercel is
+  the CDN in front of it. The production stack itself still ships as
+  docker-compose to a VPS (ADR-0001) — nothing app-related runs on
+  Vercel.
+- **`.github/workflows/vercel-deploy.yml`** — auto-deploys the demo
+  to Vercel on every push to `main` that touches the demo file, then
+  verifies the stable domain returns HTTP 200. Runs the official
+  `vercel` CLI with repo secrets (`VERCEL_TOKEN`, `VERCEL_ORG_ID`,
+  `VERCEL_PROJECT_ID` — encrypted, never in the tree).
+- The workflow was proven before being committed: the exact CLI
+  invocation it runs (`npx -y vercel@latest deploy --prod --yes
+  --token …` with the org/project env vars) is the one that put the
+  first deployment live.
+
+### Changed — everything wired together
+
+- **Repo homepage** (sidebar + card link) now points at the live
+  demo instead of nothing.
+- **README Live-demo line**: Vercel first (fast, stable domain),
+  Pages as the mirror; release link de-pinned from a hardcoded
+  version so it can't go stale again.
+- **README badges**: added the `vercel-deploy` workflow badge; fixed
+  the stale `tests-119` badge to the real 127.
+- **Screenshots + Quick start** sections now lead with the Vercel
+  URL, Pages listed as mirror.
+
+### Verification
+
+- `https://stacksmith-demo.vercel.app` → HTTP 200 (production
+  deployment `dpl_7BYpT9w…`, READY, aliased).
+- Secrets verified present on the repo via the Actions API.
+- `markdownlint` clean on README; workflow YAML parses.
+- No app/deploy/UI changes — the 127-test suite and drill matrix
+  are unaffected.
+
+VERSION 1.2.8 -> 1.2.9.
+
 ## [1.2.8] — 2026-11-26
 
 The OSS-maturity release. v1.2.7 made the project *look*
