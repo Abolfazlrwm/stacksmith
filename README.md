@@ -16,15 +16,17 @@
 [![security](https://github.com/Abolfazlrwm/stacksmith/actions/workflows/codeql.yml/badge.svg)](https://github.com/Abolfazlrwm/stacksmith/actions/workflows/codeql.yml)
 [![container scan](https://github.com/Abolfazlrwm/stacksmith/actions/workflows/container-scan.yml/badge.svg)](https://github.com/Abolfazlrwm/stacksmith/actions/workflows/container-scan.yml)
 [![Pages demo](https://github.com/Abolfazlrwm/stacksmith/actions/workflows/deploy-demo-pages.yml/badge.svg)](https://github.com/Abolfazlrwm/stacksmith/actions/workflows/deploy-demo-pages.yml)
+[![Vercel demo](https://github.com/Abolfazlrwm/stacksmith/actions/workflows/vercel-deploy.yml/badge.svg)](https://github.com/Abolfazlrwm/stacksmith/actions/workflows/vercel-deploy.yml)
 
 [![Release](https://img.shields.io/github/v/release/Abolfazlrwm/stacksmith?sort=semver)](https://github.com/Abolfazlrwm/stacksmith/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Conventional Commits](https://img.shields.io/badge/commits-conventional-fe5d0f)](https://github.com/Abolfazlrwm/stacksmith/blob/main/docs/adr/0032-enforce-conventional-commits.md)
-[![tests](https://img.shields.io/badge/tests-119%20passing-34D399)](https://github.com/Abolfazlrwm/stacksmith/actions/workflows/unit.yml)
+[![tests](https://img.shields.io/badge/tests-127%20passing-34D399)](https://github.com/Abolfazlrwm/stacksmith/actions/workflows/unit.yml)
 [![ADRs](https://img.shields.io/badge/ADRs-33-38BDF8)](docs/adr/INDEX.md)
 
-**🌐 Live demo → <https://abolfazlrwm.github.io/stacksmith/>** ·
-**📦 Latest release → [v1.2.6](https://github.com/Abolfazlrwm/stacksmith/releases/latest)**
+**🌐 Live demo → <https://stacksmith-demo.vercel.app>** ·
+mirror: <https://abolfazlrwm.github.io/stacksmith/> ·
+**📦 Latest release → [Releases](https://github.com/Abolfazlrwm/stacksmith/releases/latest)**
 
 </div>
 
@@ -64,7 +66,7 @@
 
 ## Screenshots
 
-All screenshots are from the **[live showcase](https://abolfazlrwm.github.io/stacksmith/)** — no mockups.
+All screenshots are from the **[live showcase](https://stacksmith-demo.vercel.app)** — no mockups.
 
 <p align="center">
 <img src="docs/screenshots/hero.jpg" alt="Hero — interactive showcase" width="100%"><br>
@@ -184,7 +186,9 @@ adds the SLO/SLI layer:
 ## Quick start
 
 **No setup required to see the product** — the live showcase is at
-<https://abolfazlrwm.github.io/stacksmith/>. To run the full stack
+<https://stacksmith-demo.vercel.app> (mirror:
+<https://abolfazlrwm.github.io/stacksmith/>). Both serve the same
+self-contained demo; neither calls a backend. To run the full stack
 locally:
 
 ```bash

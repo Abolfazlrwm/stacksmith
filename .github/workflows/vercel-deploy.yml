@@ -1,0 +1,60 @@
+---
+name: vercel-deploy
+
+# Mirror the product showcase to Vercel so the demo has a second home
+# with a CDN and a stable URL (stacksmith-demo.vercel.app), alongside
+# the GitHub Pages deploy (deploy-demo-pages.yml). The demo is the same
+# single self-contained file (app/templates/demo.html) — no backend, no
+# build step, nothing app-related runs on Vercel. The production stack
+# itself still ships as docker-compose to a VPS (ADR-0001).
+#
+# Secrets (repo-level, encrypted): VERCEL_TOKEN, VERCEL_ORG_ID,
+# VERCEL_PROJECT_ID. The org/project ids point at the stacksmith-demo
+# project; the CLI links to it via env vars, no interactive step.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app/templates/demo.html"
+      - ".github/workflows/vercel-deploy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vercel-deploy
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    name: deploy showcase to Vercel
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+      VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: stage site
+        run: |
+          mkdir -p _site
+          cp app/templates/demo.html _site/index.html
+          touch _site/.nojekyll
+
+      - name: deploy to Vercel (production)
+        working-directory: _site
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+        run: |
+          npx -y vercel@latest deploy \
+            --prod --yes --token "$VERCEL_TOKEN"
+
+      - name: verify the stable domain serves the demo
+        run: |
+          sleep 5
+          code=$(curl -s -o /dev/null -w '%{http_code}' https://stacksmith-demo.vercel.app)
+          echo "GET https://stacksmith-demo.vercel.app -> HTTP $code"
+          test "$code" = 200
