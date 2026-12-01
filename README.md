@@ -22,7 +22,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Conventional Commits](https://img.shields.io/badge/commits-conventional-fe5d0f)](https://github.com/Abolfazlrwm/stacksmith/blob/main/docs/adr/0032-enforce-conventional-commits.md)
 [![tests](https://img.shields.io/badge/tests-127%20passing-34D399)](https://github.com/Abolfazlrwm/stacksmith/actions/workflows/unit.yml)
-[![ADRs](https://img.shields.io/badge/ADRs-33-38BDF8)](docs/adr/INDEX.md)
+[![ADRs](https://img.shields.io/badge/ADRs-32-38BDF8)](docs/adr/INDEX.md)
 
 **🌐 Live demo → <https://stacksmith-demo.vercel.app>** ·
 mirror: <https://abolfazlrwm.github.io/stacksmith/> ·
@@ -54,7 +54,7 @@ mirror: <https://abolfazlrwm.github.io/stacksmith/> ·
 - [Quick start](#quick-start)
 - [Architecture](#architecture)
 - [What works today (proven in CI)](#what-works-today-proven-in-ci)
-- [Architecture decisions (33 ADRs)](#architecture-decisions-33-adrs)
+- [Architecture decisions (32 ADRs)](#architecture-decisions-32-adrs)
 - [Stability & maturity](#stability)
 - [Runbooks](#runbooks)
 - [Star history](#star-history)
@@ -243,16 +243,28 @@ see [docs/getting-started.md](docs/getting-started.md).
 
 See [docs/known-limitations.md](docs/known-limitations.md).
 
+## Documentation
+
+| Doc | What it covers |
+|---|---|
+| [docs/getting-started.md](docs/getting-started.md) | clone → `make up` → dashboards → deploy → backup |
+| [docs/configuration.md](docs/configuration.md) | every env var, defaults, required flags |
+| [docs/architecture.md](docs/architecture.md) | topology, CI pipeline, deploy + backup/DR sequences (Mermaid) |
+| [docs/development.md](docs/development.md) | contributor workflow: tests, lint, ADRs, UI |
+| [docs/faq.md](docs/faq.md) | honest answers — vs. Paperless/khoj/Danswer, hardware, auth, privacy |
+| [docs/known-limitations.md](docs/known-limitations.md) | what is not implemented / not yet run in prod |
+| [docs/runbooks/](docs/runbooks/) | operations, deploy, backup-and-restore, failure playbook |
+| [docs/adr/](docs/adr/INDEX.md) | 32 architecture decision records |
+
 ## Architecture
 
-See [docs/architecture.md](docs/architecture.md) for five Mermaid
-diagrams (topology, CI pipeline, deploy sequence, backup/DR flow,
-firewall rules).
+See [docs/architecture.md](docs/architecture.md) for four Mermaid
+diagrams (topology, CI pipeline, deploy sequence, backup/DR flow).
 
 See [docs/api/health-openapi.json](docs/api/health-openapi.json) for the
 OpenAPI 3.0 spec.
 
-## Architecture decisions (33 ADRs)
+## Architecture decisions (32 ADRs)
 
 ADR numbers are non-contiguous — gaps (0021/22, 0024, 0026/27, 0029)
 are drafts that were merged into adjacent ADRs before publication and
@@ -315,9 +327,12 @@ are intentionally not renumbered. See
 ├── terraform/                    # multi-provider VPS provisioning
 ├── deploy/systemd/               # backup timer + service units
 └── docs/
-    ├── adr/                      # 30 ADRs
+    ├── adr/                      # 32 ADRs
     ├── runbooks/                 # 4 runbooks
-    ├── architecture.md           # 5 Mermaid diagrams
+    ├── architecture.md           # 4 Mermaid diagrams
+    ├── configuration.md          # env-var reference
+    ├── development.md            # contributor workflow
+    ├── faq.md                    # honest Q&A
     ├── api/                      # OpenAPI 3.0 spec
     └── known-limitations.md
 ```

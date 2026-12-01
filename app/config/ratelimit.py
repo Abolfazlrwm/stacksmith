@@ -39,6 +39,8 @@ from typing import Callable
 from django.core.cache import cache
 from django.http import HttpRequest, HttpResponse
 
+from documents.storage import log_safe
+
 log = logging.getLogger(__name__)
 
 # Default policy applied to any view that opts in via DECORATE_VIEWS or
@@ -175,9 +177,12 @@ class RateLimitMiddleware:
 
         if current > limit.count:
             retry_after = limit.window - (int(time.time()) % limit.window)
+            # The owner header is client-influenceable; route it through
+            # log_safe so a CR/LF in the header cannot forge log lines
+            # (ADR-0037, same projection used in documents/storage.py).
             log.info(
                 "ratelimit: 429 owner=%s bucket=%s current=%d limit=%d",
-                request.headers.get("X-Docubot-Owner", "?"),
+                log_safe(request.headers.get("X-Docubot-Owner", "?")),
                 bucket, current, limit.count,
             )
             resp = HttpResponse(status=429)

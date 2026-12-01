@@ -21,6 +21,11 @@ if str(APP_DIR) not in sys.path:
 
 # Real production settings — the unit suite proves the wiring that ships.
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
+# The unit suite runs without a .env (CI has no secrets). The prod
+# settings module fails closed on a missing DJANGO_SECRET_KEY (so a
+# real deploy cannot boot with a forgeable key); tests opt into the
+# throwaway key explicitly — this flag is never set in a deploy.
+os.environ.setdefault("DJANGO_ALLOW_INSECURE_SECRET_KEY", "true")
 # Belt-and-braces so an accidental real provider call cannot reach the
 # network: every test that cares sets these explicitly via monkeypatch.
 os.environ.setdefault("DOCUBOT_EMBED_PROVIDER", "stub")

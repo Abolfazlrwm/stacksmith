@@ -2,7 +2,7 @@
 
 ## Supported Versions
 
-StackSmith is at `v1.2.2`. Security fixes land on the **latest release line**;
+StackSmith is at `v1.2.9`. Security fixes land on the **latest release line**;
 there is no long-term-support branch yet.
 
 | Version | Supported |

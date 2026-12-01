@@ -1,0 +1,53 @@
+---
+name: pip-audit
+
+# Direct Python dependency CVE audit. Trivy (container-scan.yml) and
+# grype (sbom.yml) scan the *built image*; this workflow scans
+# app/requirements.txt directly against the PyPI advisory database, so
+# a vulnerable dependency is caught before the image is even built —
+# and on a schedule, not only when app/requirements.txt changes on a
+# PR (dependency-review.yml covers PR diffs only).
+#
+# Heavy wheels (torch, sentence-transformers) are excluded to match the
+# unit-test install path and keep this fast.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "app/requirements.txt"
+      - ".github/workflows/pip-audit.yml"
+  schedule:
+    # Every Monday 06:00 UTC — catches advisories filed between PRs.
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: audit app/requirements.txt
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: Install pip-audit
+        run: pip install pip-audit==2.7.3
+
+      - name: Audit requirements (excluding heavy ML wheels)
+        # Drop torch/sentence-transformers so pip-audit does not try to
+        # resolve the CPU-index wheel; they are audited via the image
+        # scan instead. --strict stops on any unfixed vulnerability.
+        run: |
+          grep -vE '^(torch|sentence-transformers)==' app/requirements.txt > /tmp/reqs-audit.txt
+          pip-audit -r /tmp/reqs-audit.txt --strict --desc on

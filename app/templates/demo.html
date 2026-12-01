@@ -4,6 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>StackSmith × docubot — نمایش تعاملی محصول و کد</title>
+<meta name="description" content="StackSmith: self-hosted document chat with RAG over pgvector — one VPS, no Kubernetes, no cloud lock-in. Interactive product + code showcase.">
+<meta property="og:title" content="StackSmith × docubot — self-hosted document chat">
+<meta property="og:description" content="Self-hosted document chat with RAG over pgvector. One VPS, no Kubernetes, no cloud lock-in. Interactive product + code showcase.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://raw.githubusercontent.com/Abolfazlrwm/stacksmith/main/docs/social-preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="StackSmith × docubot — self-hosted document chat">
+<meta name="twitter:description" content="Self-hosted document chat with RAG over pgvector. One VPS, no Kubernetes, no cloud lock-in.">
+<meta name="twitter:image" content="https://raw.githubusercontent.com/Abolfazlrwm/stacksmith/main/docs/social-preview.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%23171421'/%3E%3Cpath d='M16 14h20l8 8v28a2 2 0 0 1-2 2h-26a2 2 0 0 1-2-2v-34a2 2 0 0 1 2-2z' fill='%23211e2b' stroke='%23423d4f' stroke-width='1.5'/%3E%3Cpath d='M36 14l8 8h-8z' fill='%23423d4f'/%3E%3Crect x='20' y='28' width='16' height='2.5' fill='%23d4a055'/%3E%3Crect x='20' y='34' width='20' height='2.5' fill='%236e6a62'/%3E%3Crect x='20' y='40' width='12' height='2.5' fill='%236e6a62'/%3E%3Cpath d='M40 38c6 0 10 4 10 9s-4 9-10 9c-2 0-3 0-5-1l-4 2 1-4c-2-2-2-4-2-6 0-5 4-9 10-9z' fill='%23d4a055'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -36,6 +45,13 @@
   }
   *, *::before, *::after { box-sizing: border-box; }
   html { scroll-behavior: smooth; }
+  /* Visible focus for keyboard users only (WCAG 2.4.7). Mouse clicks
+     keep the clean no-ring look; keyboard nav gets a clear ring. */
+  :focus { outline: none; }
+  :focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
   body {
     margin: 0; background: var(--bg); color: var(--text);
     font-family: var(--font-b); font-size: 15px; line-height: 1.6;
@@ -401,7 +417,7 @@
         <span class="spacer"></span>
         <span class="badge ok">● زنده</span>
       </div>
-      <div class="chat-stage" id="stage">
+      <div class="chat-stage" id="stage" role="log" aria-live="polite" aria-label="نمونه گفت‌وگو">
         <div class="msg assistant">
           <div class="who assistant">docubot</div>
           <div class="bubble">
