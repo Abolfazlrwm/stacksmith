@@ -6,6 +6,90 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.3.0] — 2026-12-01
+
+The hardening release. A four-domain audit (docs, UI/UX, security,
+QA/CI) found genuine gaps behind the mature surface; this release
+closes the high-value ones. No app feature changes — the product
+behavior is unchanged, but the security posture, CI enforcement,
+documentation, and UI accessibility are materially stronger.
+
+### Security
+
+- **`AUTH_PASSWORD_VALIDATORS` added** (was entirely absent). The admin
+  and any session-backed view now enforce a 10-char minimum, reject
+  common and numeric-only passwords. (C1)
+- **`DJANGO_SECRET_KEY` fails closed.** A prod deploy that forgets the
+  env var now refuses to boot instead of silently using a public
+  forgeable key. Dev/tests opt in via `DJANGO_ALLOW_INSECURE_SECRET_KEY`.
+  (M1)
+- **`SECURE_HSTS_PRELOAD` is now opt-in** (`DJANGO_HSTS_PRELOAD`).
+  Preload is an irrevocable commitment; it must not be silently on.
+  (M3)
+- **Rate-limit log injection fixed.** The 429 log line routed the raw
+  `X-Docubot-Owner` header to the log sink; it now goes through the
+  project's `log_safe` projection, matching the rest of the codebase
+  (ADR-0037). (H3)
+- **nginx body-size limit aligned** with the app: `25m → 50m`, matching
+  `DATA_UPLOAD_MAX_MEMORY_SIZE`. The previous mismatch meant the
+  documented 50 MB ceiling was a lie (nginx 413'd first). (H2)
+- **Duplicate `X-Frame-Options` removed.** nginx no longer sets
+  `SAMEORIGIN` (the app sets the stricter `DENY`); two conflicting
+  headers were emitted before. (M5)
+- **nginx API rate-limit zone added** (`30 r/s per IP, burst 10`) as a
+  coarse backstop in front of the app-layer limiter, so a Redis outage
+  — where the app limiter fails open — does not leave `/api/` with zero
+  protection. (M4)
+- **Embedded token stripped from the local git remote URL.**
+
+### CI / QA
+
+- **`ruff.yml`** — Python linting is now enforced in CI (was
+  pre-commit-only; the config literally said "Not enforced by CI yet").
+  Two pre-existing violations auto-fixed.
+- **Trivy now fails the build** on fixable Critical/High (`exit-code: 0
+  → 1`). The previous value meant the scan could never block a release.
+  SARIF upload still runs `if: always()`. (Critical)
+- **grype now fails the build** on High+ (`--fail-on high`, replacing
+  `|| true`). Artifact upload still runs `if: always()`. (Critical)
+- **`pip-audit.yml`** — direct Python dependency CVE audit of
+  `app/requirements.txt` (Trivy/grype scan the image indirectly; this
+  scans the lockfile directly, on a weekly schedule too).
+
+### UI / UX (a11y + mobile)
+
+- **`:focus-visible`** ring on both templates (WCAG 2.4.7 — was absent
+  on ~90% of interactive elements).
+- **`chat.html` is now responsive.** A 720px media query collapses the
+  fixed 320px sidebar into a collapsible panel; the product UI
+  previously broke under 700px with no breakpoints at all.
+- **`aria-live="polite"`** on both chat regions (demo + product) —
+  screen readers now announce assistant replies.
+- **OG / Twitter card meta** on the deployed demo — sharing the Vercel
+  URL previously yielded a blank card.
+- **`alert()` replaced** with an inline toast for upload errors;
+  hardcoded error colors now use the `--bad` token.
+
+### Documentation
+
+- **`docs/CONFIGURATION.md`** — every env var, defaults, required
+  flags (was only inline comments in `.env.example`).
+- **`docs/DEVELOPMENT.md`** — contributor workflow: tests, lint, ADRs,
+  UI templates.
+- **`docs/FAQ.md`** — honest Q&A (vs. Paperless/khoj/Danswer, hardware,
+  auth, privacy, what is proven in CI).
+- **README**: new Documentation table; stale claims fixed — ADRs 33→32,
+  Mermaid 5→4 (two places), tree-comment ADRs 30→32.
+- **SECURITY.md**: supported-version line v1.2.2 → v1.2.9.
+
+### Verification
+
+- 127 unit tests pass (DB-free suite, unchanged).
+- `ruff check app/` clean; markdownlint clean on new docs.
+- Workflow YAML parses; nginx config validated via `compose config`.
+
+VERSION 1.2.9 -> 1.3.0.
+
 ## [1.2.9] — 2026-11-29
 
 The integration release: the demo gets a second home on Vercel, and

@@ -60,16 +60,22 @@ jobs:
           retention-days: 30
 
       - name: Scan SBOM with grype for known vulnerabilities
+        # grype exits non-zero only when --fail-on is given. Without it
+        # (the previous `|| true` form) the scan could never fail the
+        # build regardless of severity. Fail on Critical/High so a
+        # known-fixable severe CVE blocks the merge; the artifact upload
+        # below still runs because it has if: always().
         run: |
           curl -sSfL https://raw.githubusercontent.com/anchore/grype/main/install.sh \
             | sh -s -- -b /usr/local/bin
-          grype stacksmith/app:latest -o json > grype-results.json || true
+          grype stacksmith/app:latest -o json --fail-on high > grype-results.json
           echo "Vulnerabilities found:"
           jq '.matches | length' grype-results.json
           echo "Critical/High:"
-          jq '[.matches[] | .vulnerability.severity | test("Critical|High")] | length' grype-results.json || true
+          jq '[.matches[] | .vulnerability.severity | test("Critical|High")] | length' grype-results.json
 
       - name: Upload grype results
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: grype-results

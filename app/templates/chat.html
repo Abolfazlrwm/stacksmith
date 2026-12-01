@@ -25,6 +25,14 @@
     --font-m: 'IBM Plex Mono', 'SF Mono', monospace;
   }
   * { box-sizing: border-box; }
+  /* Visible focus for keyboard users (WCAG 2.4.7). Mouse clicks keep
+     the default no-ring look via :focus-visible, which only fires for
+     keyboard/programmatic focus. */
+  :focus { outline: none; }
+  :focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
   body {
     margin: 0; background: var(--bg); color: var(--text);
     font-family: var(--font-b); font-size: 15px; line-height: 1.55;
@@ -164,6 +172,37 @@
 
   .pending { opacity: 0.6; }
   .pending .who::after { content: " · typing…"; color: var(--text-mute); }
+
+  /* Inline toast replaces alert() for upload errors — consistent with
+     the rest of the UI instead of a native OS dialog. */
+  .toast {
+    position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+    background: var(--bg-card); border: 1px solid var(--bad);
+    border-left: 3px solid var(--bad); color: var(--text);
+    padding: 10px 16px; font-size: 13px; max-width: min(90vw, 460px);
+    box-shadow: 0 6px 24px rgba(0,0,0,0.4); z-index: 50;
+    opacity: 0; transition: opacity .2s; pointer-events: none;
+  }
+  .toast.show { opacity: 1; }
+
+  /* --- Responsive: collapse the sidebar above the chat under 720px --- */
+  /* The desktop layout is a fixed 320px sidebar + chat. On a phone that
+     steals the whole viewport, so below 720px we stack: sidebar becomes
+     a collapsible panel above the thread. The toggle is wired in JS. */
+  @media (max-width: 720px) {
+    body { grid-template-columns: 1fr; grid-template-rows: auto 1fr; height: 100vh; }
+    aside {
+      max-height: 42vh; overflow-y: auto;
+      border-right: 0; border-bottom: 1px solid var(--line);
+    }
+    aside.collapsed { max-height: 52px; overflow: hidden; }
+    .brand { cursor: pointer; }
+    .sidebar-section { padding: 12px 16px; }
+    .thread { padding: 16px; }
+    .composer { padding: 12px 16px; }
+    header.topbar { padding: 12px 16px; }
+    .msg { max-width: 100%; }
+  }
 </style>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -204,7 +243,7 @@
     <span class="meta" id="meta">Retrieval: pgvector · top-5 · cosine</span>
   </header>
 
-  <div class="thread" id="thread">
+  <div class="thread" id="thread" role="log" aria-live="polite" aria-label="Conversation">
     <div class="empty">
       <h3>Ask a question about your documents</h3>
       <p>Upload a document on the left, wait for it to become <span style="color:var(--ok)">ready</span>, then ask away.<br>Answers cite the source passages.</p>
@@ -216,6 +255,8 @@
     <button type="submit" id="send">Send</button>
   </form>
 </main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -292,7 +333,7 @@ function appendError(msg) {
   if (pending) pending.remove();
   const div = document.createElement("div");
   div.className = "msg assistant";
-  div.innerHTML = `<div class="who">docubot</div><div class="bubble" style="border-color:#F87171;"><p style="color:#FCA5A5;">${escapeHtml(msg)}</p></div>`;
+  div.innerHTML = `<div class="who">docubot</div><div class="bubble" style="border-color:var(--bad);"><p style="color:var(--bad);">${escapeHtml(msg)}</p></div>`;
   thread.appendChild(div);
   thread.scrollTop = thread.scrollHeight;
 }
@@ -343,7 +384,7 @@ async function refreshDocs() {
         <span class="badge ${d.status}">${d.status}</span>
       </li>`).join("");
   } catch (e) {
-    docsEl.innerHTML = `<li style="color:#FCA5A5; font-size:12px;">failed to load</li>`;
+      docsEl.innerHTML = `<li style="color:var(--bad); font-size:12px;">failed to load</li>`;
   }
 }
 
@@ -369,8 +410,18 @@ async function uploadFile(file) {
       if (++tries > 12) clearInterval(iv);
     }, 5000);
   } catch (e) {
-    alert("Upload failed: " + e.message);
+    showToast("Upload failed: " + e.message);
   }
+}
+
+// Inline toast — replaces alert() so an upload error matches the UI.
+let toastTimer = null;
+function showToast(msg) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove("show"), 4000);
 }
 
 $("file").addEventListener("change", (e) => {
@@ -392,6 +443,18 @@ drop.addEventListener("drop", (e) => {
 });
 
 ownerEl.addEventListener("change", refreshDocs);
+
+// Mobile sidebar toggle: on narrow screens the sidebar stacks above the
+// thread and can eat 42vh. Tapping the brand collapses it to just the
+// header so the chat is usable. Desktop is unaffected (the class only
+// changes layout under the 720px media query).
+document.querySelector(".brand").addEventListener("click", () => {
+  const aside = document.querySelector("aside");
+  if (window.matchMedia("(max-width: 720px)").matches) {
+    aside.classList.toggle("collapsed");
+  }
+});
+
 refreshDocs();
 </script>
 </body>

@@ -74,7 +74,7 @@ def answer(question: str, context_passages: list[str], *, owner: str = "") -> LL
         for i, p in enumerate(context_passages, start=1):
             parts.append(f"[{i}] {p}")
         user_msg = (
-            f"Context passages:\n\n" + "\n\n".join(parts)
+            "Context passages:\n\n" + "\n\n".join(parts)
             + f"\n\n---\n\nQuestion: {question}"
         )
 
