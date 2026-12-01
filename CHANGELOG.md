@@ -50,8 +50,14 @@ documentation, and UI accessibility are materially stronger.
 - **Trivy now fails the build** on fixable Critical/High (`exit-code: 0
   → 1`). The previous value meant the scan could never block a release.
   SARIF upload still runs `if: always()`. (Critical)
-- **grype now fails the build** on High+ (`--fail-on high`, replacing
-  `|| true`). Artifact upload still runs `if: always()`. (Critical)
+- **grype now fails the build** on fixable High+ (`--fail-on high
+  --only-fixed`, replacing `|| true`). Aligned with Trivy's
+  `ignore-unfixed` policy: base-image CVEs with no upstream fix yet
+  are reported but do not block, because there is no operator action
+  except a base-image bump. First run surfaced 16 Critical + 134 High
+  in curl/openssl — all unfixed upstream; the gate now correctly
+  distinguishes "fixable, blocks" from "unfixed, reported." Artifact
+  upload still runs `if: always()`. (Critical)
 - **`pip-audit.yml`** — direct Python dependency CVE audit of
   `app/requirements.txt` (Trivy/grype scan the image indirectly; this
   scans the lockfile directly, on a weekly schedule too).
