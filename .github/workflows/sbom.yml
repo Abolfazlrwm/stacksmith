@@ -60,16 +60,27 @@ jobs:
           retention-days: 30
 
       - name: Scan SBOM with grype for known vulnerabilities
+        # grype exits non-zero only when --fail-on is given. Without it
+        # (the previous `|| true` form) the scan could never fail the
+        # build regardless of severity. Fail on fixable High+ so a
+        # known-fixable severe CVE blocks the merge — matching Trivy's
+        # `ignore-unfixed: true` policy in container-scan.yml. Base-image
+        # CVEs with no upstream fix yet (curl/openssl in the Debian base)
+        # are reported but do not block, because there is no remediation
+        # action an operator can take except a base-image bump, which is
+        # tracked separately. The artifact upload below still runs
+        # (if: always()) so all findings are visible.
         run: |
           curl -sSfL https://raw.githubusercontent.com/anchore/grype/main/install.sh \
             | sh -s -- -b /usr/local/bin
-          grype stacksmith/app:latest -o json > grype-results.json || true
-          echo "Vulnerabilities found:"
+          grype stacksmith/app:latest -o json --fail-on high --only-fixed > grype-results.json
+          echo "Vulnerabilities found (all severities):"
           jq '.matches | length' grype-results.json
-          echo "Critical/High:"
-          jq '[.matches[] | .vulnerability.severity | test("Critical|High")] | length' grype-results.json || true
+          echo "Critical/High (fixable):"
+          jq '[.matches[] | .vulnerability.severity | test("Critical|High")] | length' grype-results.json
 
       - name: Upload grype results
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: grype-results

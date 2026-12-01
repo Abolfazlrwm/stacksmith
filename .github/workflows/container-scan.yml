@@ -44,7 +44,11 @@ jobs:
           format: sarif
           output: trivy-results.sarif
           severity: CRITICAL,HIGH
-          exit-code: "0"
+          # Fail the build when a fixable Critical/High vuln is present.
+          # exit-code 0 (the previous value) meant the scan could never
+          # block a release regardless of severity — it only reported.
+          # ignore-unfixed still excludes vulns with no upstream fix.
+          exit-code: "1"
           ignore-unfixed: true
           # Verified false positives only — see .trivyignore for the evidence
           # (pip's vendored SBOM advertises its own build-time setuptools).

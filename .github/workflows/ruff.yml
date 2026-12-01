@@ -1,0 +1,50 @@
+---
+name: ruff
+
+# Python linting in CI — the backstop for contributors who do not
+# install pre-commit. Runs `ruff check` (the flake8+isort+pyupgrade
+# surface) on app/. Formatting (`ruff format`) is intentionally not
+# enforced here yet: 41 existing files would need a one-off reformat
+# commit, which is tracked separately; lint correctness is the bar that
+# catches real bugs (unused imports, undefined names, f-string mistakes).
+#
+# Pre-commit already runs the same `ruff check --fix` + `ruff format`
+# locally; this workflow closes the "skipped pre-commit" loophole for
+# the lint half. (ADR-0032 records the conventional-commits analogue.)
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # Cancel in-progress runs of this workflow on the same ref when a new
+  # commit lands. A fast push cadence otherwise queues stale runs that
+  # finish minutes after the developer moved on — wasting CI minutes.
+  # Different branches / different PRs get their own group, so they do
+  # not interfere with each other.
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ruff:
+    name: ruff check app/
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install ruff
+        run: pip install ruff==0.8.0
+
+      - name: Lint app/ with ruff
+        run: ruff check --output-format=github app/

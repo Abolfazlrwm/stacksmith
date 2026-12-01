@@ -4,7 +4,19 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-insecure-key-change-me")
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
+# Fail closed: a prod deploy that forgets DJANGO_SECRET_KEY must not
+# boot with a public known key (forgeable sessions / signed tokens).
+# Local dev / CI may set DJANGO_ALLOW_INSECURE_SECRET_KEY=true to use
+# a throwaway key (the unit suite does this in conftest.py).
+if not SECRET_KEY:
+    if os.environ.get("DJANGO_ALLOW_INSECURE_SECRET_KEY", "").lower() == "true":
+        SECRET_KEY = "dev-insecure-key-do-not-use-in-prod"
+    else:
+        raise RuntimeError(
+            "DJANGO_SECRET_KEY is not set. Set it in .env "
+            "(generate one with: python -c \"import secrets;print(secrets.token_urlsafe(50))\")."
+        )
 DEBUG = os.environ.get("DJANGO_DEBUG", "false").lower() == "true"
 
 # ALLOWED_HOSTS — never default to "*" in production. Local dev can pass
@@ -95,7 +107,10 @@ SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SECURE_SSL_REDIRECT = os.environ.get("DJANGO_SSL_REDIRECT", "false").lower() == "true"
 SECURE_HSTS_SECONDS = 31536000 if not DEBUG else 0  # 1 year, prod only
 SECURE_HSTS_INCLUDE_SUBDOMAINS = True
-SECURE_HSTS_PRELOAD = True
+# HSTS preload is an irrevocable commitment to TLS for the domain — opt
+# in explicitly; never silently pin an operator's domain (and its
+# subdomains) into the preload list.
+SECURE_HSTS_PRELOAD = os.environ.get("DJANGO_HSTS_PRELOAD", "false").lower() == "true"
 SECURE_CONTENT_TYPE_NOSNIFF = True
 SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"
 # Belt and suspenders: even if SSL redirect is on, health probes must
@@ -196,3 +211,15 @@ LOGGING = {
         "chat": {"handlers": ["console"], "level": "INFO", "propagate": False},
     },
 }
+
+# Password strength — the admin and any future session-backed view
+# (password change/reset) run through these validators. Without them a
+# weak admin password is the most realistic privilege-escalation path
+# on a single-host self-hosted deploy.
+AUTH_PASSWORD_VALIDATORS = [
+    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+     "OPTIONS": {"min_length": 10}},
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+]
