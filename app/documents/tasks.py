@@ -35,8 +35,9 @@ def ingest_document(self, document_id: int) -> None:
     """
     # Import lazily so the worker does not fail to boot if extraction
     # libraries are missing (the API still works for /health/ etc.).
-    from .ingestion import extract, split_chunks, approx_token_count
     from rag.embeddings import embed_texts
+
+    from .ingestion import approx_token_count, extract, split_chunks
 
     with transaction.atomic():
         doc = Document.objects.select_for_update().filter(id=document_id).first()
@@ -98,7 +99,9 @@ def ingest_document(self, document_id: int) -> None:
                     token_count=approx_token_count(text),
                     embedding=vec,
                 )
-                for i, (text, vec) in enumerate(zip(chunks_text, embeddings))
+                for i, (text, vec) in enumerate(
+                    zip(chunks_text, embeddings, strict=False)
+                )
             ]
             Chunk.objects.bulk_create(chunk_objs, batch_size=64)
 
@@ -136,6 +139,7 @@ def _read_raw_bytes(doc: Document) -> bytes | None:
     """
     import os
     import re
+
     from django.conf import settings
 
     from .storage import owner_dir_name

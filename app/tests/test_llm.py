@@ -10,10 +10,8 @@ no API keys, no network.
 from __future__ import annotations
 
 import pytest
-
 from chat import llm
 from chat.llm import LLMResponse, answer, get_model, get_provider
-
 
 # ---------------------------------------------------------------------------
 # provider/model selection
@@ -139,6 +137,7 @@ def test_stub_without_passages_is_honest():
 
 def test_stub_usage_is_populated():
     resp = llm._answer_stub("how long is a question", ["passage"])
+    assert resp.usage is not None  # narrows dict | None for mypy below
     assert resp.usage["prompt_tokens"] > 0
     assert resp.usage["completion_tokens"] > 0
 

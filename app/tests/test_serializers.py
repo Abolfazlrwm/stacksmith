@@ -7,8 +7,8 @@ from __future__ import annotations
 
 from chat.serializers import (
     ChatRequestSerializer,
-    CitationSerializer,
     ChatResponseSerializer,
+    CitationSerializer,
 )
 
 

@@ -25,10 +25,9 @@ This keeps the suite fast and free of network calls.
 from __future__ import annotations
 
 import pytest
-from django.test import RequestFactory
-
 from config import ratelimit as rl
 from config.ratelimit import RateLimitMiddleware, parse_rate
+from django.test import RequestFactory
 
 
 class _StubResponse:

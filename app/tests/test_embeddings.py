@@ -9,7 +9,6 @@ contract without downloading anything.
 from __future__ import annotations
 
 import pytest
-
 from rag import embeddings
 
 

@@ -7,10 +7,9 @@ redis; both dependencies are faked here so the status matrix (ok / fail
 
 from __future__ import annotations
 
+import health.views as hv
 import pytest
 from django.test import Client
-
-import health.views as hv
 
 
 @pytest.fixture()

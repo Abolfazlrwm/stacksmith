@@ -1,0 +1,61 @@
+---
+name: mypy
+
+# Static type checking — the third Python-quality gate alongside ruff
+# (lint + format) and pytest (tests + coverage). Runs `mypy app` with the
+# config in pyproject.toml [tool.mypy]: check-untyped-defs is on (catches
+# real bugs in untyped function bodies), migrations are excluded
+# (auto-generated Django code), ignore-missing-imports is on (celery,
+# opentelemetry have no stubs).
+#
+# This is a non-blocking advisory gate for the v1.3.2 introduction: the
+# codebase is untyped-by-default Django, so a hard block would be
+# unreasonable. It will become blocking once the team has annotated the
+# public API surface. For now it surfaces type errors in PR diffs without
+# failing the build on a pre-existing issue elsewhere.
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+
+concurrency:
+  # Cancel in-progress runs of this workflow on the same ref when a new
+  # commit lands. A fast push cadence otherwise queues stale runs that
+  # finish minutes after the developer moved on — wasting CI minutes.
+  # Different branches / different PRs get their own group, so they do
+  # not interfere with each other.
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  mypy:
+    name: mypy type-check app/
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install the type-check dependency subset
+        # Same trimmed requirements as unit.yml: torch and
+        # sentence-transformers are multi-hundred-MB wheels that mypy
+        # does not need (they are lazy imports; ignore-missing-imports
+        # covers their absent stubs).
+        run: |
+          grep -vE '^(torch|sentence-transformers)==' app/requirements.txt > /tmp/reqs.txt
+          python -m pip install -r /tmp/reqs.txt mypy
+
+      - name: Type-check app/ with mypy
+        # Reads [tool.mypy] from pyproject.toml. --install-types makes
+        # mypy auto-install third-party stubs (e.g. django-stubs) it
+        # discovers are missing, without prompting.
+        run: mypy --install-types --non-interactive app

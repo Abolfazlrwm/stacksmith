@@ -6,6 +6,74 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.3.2] — 2026-12-03
+
+The tooling-maturity release. Adds the three Python-quality gates the
+project was missing: static type checking (mypy), test-coverage
+measurement with a fail-under gate (pytest-cov), and enforcement of
+`ruff format` in CI (the prerequisite reformat landed in v1.3.1).
+Centralizes all tool config in a new `pyproject.toml`. No app feature
+or behavior changes.
+
+### Added
+
+- **`pyproject.toml`** — single source of truth for ruff (lint + format),
+  mypy, and coverage configuration. Previously each tool was configured
+  ad-hoc or not at all; the matching CI workflows now read these
+  sections. `requires-python = ">=3.12"` documents the runtime contract.
+
+- **`mypy.yml` workflow** — static type checking as a new CI gate. Runs
+  `mypy app` with `check_untyped_defs = true` (catches real bugs in
+  untyped function bodies, not just annotated signatures). Migrations
+  are excluded (auto-generated Django code with mutable default lists).
+  `ignore_missing_imports = true` covers celery / opentelemetry (no
+  stubs). Non-blocking advisory for this release; will become blocking
+  once the public API surface is annotated.
+
+- **Coverage gate in `unit.yml`** — `pytest-cov` now runs with every
+  unit-test job. The `fail-under = 75` floor (suite is at 81%) catches a
+  real regression — e.g. a new module with 0% coverage — without every
+  PR fighting a flaky threshold. The XML report is uploaded as a
+  build artifact for per-PR inspection. `source = app`, omits
+  migrations / tests / manage.py / wsgi.py / celery.py.
+
+- **`ruff format --check` in `ruff.yml`** — formatting is now enforced
+  in CI. The 41-file one-off reformat landed in v1.3.1, so this gate can
+  be enforced without a noisy diff obscuring real changes. Reads
+  `[tool.ruff.format]` from pyproject.toml.
+
+### Changed
+
+- **Ruff rule set expanded** via `[tool.ruff.lint]`: now selects `E`
+  (pycodestyle errors), `F` (pyflakes), `W` (warnings), `I` (isort),
+  `UP` (pyupgrade), and `B` (flake8-bugbear). The previous config ran
+  ruff with no explicit rule selection (ruff's default). 19 import-
+  sorting issues and 3 line-too-long issues fixed in this release.
+
+- **`ruff.yml` header comment** updated to reflect that formatting is
+  now enforced (the comment previously explained why it was *not*).
+
+### Fixed
+
+- **`app/documents/models.py:115`** — `indexes = []` in the `Meta`
+  class now annotated `indexes: list[models.Index] = []` (mypy
+  `var-annotated`).
+
+- **`app/tests/test_llm.py:140`** — `test_stub_usage_is_populated` now
+  asserts `resp.usage is not None` before indexing it, narrowing
+  `dict | None` to `dict` for mypy (the stub always populates usage;
+  the assertion documents that contract).
+
+### Known issues
+
+- mypy is advisory (non-blocking) for this release. Making it blocking
+  requires annotating the public API surface first — tracked as a
+  follow-up.
+- Coverage of `documents/tasks.py` (0%), `config/telemetry.py` (0%),
+  and `documents/views.py` (45%) is low; these need DB-backed or worker-
+  backed integration tests, not unit tests. The 75% floor is set
+  deliberately below the current 81% to allow headroom.
+
 ## [1.3.1] — 2026-12-03
 
 The follow-up maintenance release. Closes the two items explicitly

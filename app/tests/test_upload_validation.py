@@ -13,13 +13,11 @@ constants it exposes.
 from __future__ import annotations
 
 import pytest
-
 from documents.ingestion import (
     ALLOWED_EXTENSIONS,
     MAGIC_SIGNATURES,
     validate_upload,
 )
-
 
 # ---------------------------------------------------------------------------
 # happy path — the three accepted kinds
@@ -140,7 +138,7 @@ def test_validate_rejects_binary_renamed_to_markdown():
 
 def test_validate_accepts_utf8_with_multibyte_chars():
     # Emoji + accented Latin + CJK — all valid UTF-8, must pass.
-    payload = "héllo 世界 🚀\n".encode("utf-8")
+    payload = "héllo 世界 🚀\n".encode()
     assert validate_upload("unicode.txt", payload) == "text"
 
 
