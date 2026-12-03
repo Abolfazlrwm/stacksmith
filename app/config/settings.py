@@ -16,7 +16,8 @@ if not SECRET_KEY:
     else:
         raise RuntimeError(
             "DJANGO_SECRET_KEY is not set. Set it in .env "
-            '(generate one with: python -c "import secrets;print(secrets.token_urlsafe(50))").'
+            "(generate one with: "
+            'python -c "import secrets;print(secrets.token_urlsafe(50))").'
         )
 DEBUG = os.environ.get("DJANGO_DEBUG", "false").lower() == "true"
 
@@ -220,7 +221,10 @@ LOGGING = {
 # on a single-host self-hosted deploy.
 AUTH_PASSWORD_VALIDATORS = [
     {
-        "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"
+        "NAME": (
+            "django.contrib.auth."
+            "password_validation.UserAttributeSimilarityValidator"
+        )
     },
     {
         "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",

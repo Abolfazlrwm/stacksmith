@@ -34,12 +34,11 @@ import logging
 import os
 import re
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable
 
 from django.core.cache import cache
 from django.http import HttpRequest, HttpResponse
-
 from documents.storage import log_safe
 
 log = logging.getLogger(__name__)

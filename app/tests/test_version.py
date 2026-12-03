@@ -15,10 +15,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from django.test import RequestFactory
-
 import config.urls as config_urls
-
+from django.test import RequestFactory
 
 VERSION_FILE = Path(__file__).resolve().parents[2] / "VERSION"
 
