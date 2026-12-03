@@ -6,6 +6,52 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.3.1] — 2026-12-03
+
+The follow-up maintenance release. Closes the two items explicitly
+tracked as out-of-scope in v1.3.0: the one-off `ruff format` commit and
+the base-image CVE follow-up. No app feature or behavior changes.
+
+### Changed
+
+- **`ruff format` applied to 41 files in `app/`** (one-off commit). The
+  v1.3.0 release intentionally enforced only `ruff check` (lint
+  correctness) because reformatting 41 files would have buried the
+  hardening changes in noise. That one-off is now done with the
+  CI-pinned `ruff==0.8.0`, so a follow-up can start enforcing
+  `ruff format` in CI without a 41-file diff. Style-only changes;
+  `ruff check` stays green on all 52 files.
+
+- **`apt-get upgrade` → `apt-get dist-upgrade`** in `app/Dockerfile`.
+  The comment claimed dist-upgrade but the command was plain upgrade,
+  which skips packages whose security fix introduces a new dependency.
+  Now matches the comment and actually pulls cross-release security
+  fixes for curl/openssl/zlib1g at build time. Cache cleanup widened to
+  include `/var/cache/apt/archives/*`.
+
+### Security
+
+- **Corrected the v1.3.0 base-image CVE finding.** The v1.3.0 release
+  notes reported "16 Critical + 134 High in curl/openssl" from the
+  pre-merge grype snapshot. Re-analysis of the post-merge grype artifact
+  (run on the release commit) shows that snapshot was already stale:
+  dist-upgrade at build time had resolved the curl/openssl findings. The
+  only remaining `--only-fixed` findings are **14 Medium/Low CVEs in the
+  Python 3.12.16 interpreter itself** (e.g. CVE-2026-3446,
+  CVE-2025-12781), none fixable on the 3.12 line — they require a
+  base-image bump to `python:3.13-slim`. That bump is tracked as a
+  separate PR because it needs CI build verification for the
+  torch / sentence-transformers / PyMuPDF wheels on 3.13. Trivy's
+  `ignore-unfixed` and grype's `--only-fixed` both correctly exclude
+  these, so the scan gate stays green.
+
+### Known issues
+
+- Python 3.12.16 interpreter CVEs (see above) — pending base-image bump
+  to 3.13 in a follow-up PR.
+- `ruff format` is not yet enforced in CI; only `ruff check` is. The
+  reformatting done here is the prerequisite for that enforcement.
+
 ## [1.3.0] — 2026-12-01
 
 The hardening release. A four-domain audit (docs, UI/UX, security,
