@@ -31,11 +31,13 @@ or behavior changes.
   once the public API surface is annotated.
 
 - **Coverage gate in `unit.yml`** — `pytest-cov` now runs with every
-  unit-test job. The `fail-under = 75` floor (suite is at 81%) catches a
-  real regression — e.g. a new module with 0% coverage — without every
-  PR fighting a flaky threshold. The XML report is uploaded as a
-  build artifact for per-PR inspection. `source = app`, omits
-  migrations / tests / manage.py / wsgi.py / celery.py.
+  unit-test job. The `fail-under = 65` floor (suite is at **70%**,
+  measured with `--cov=app` from the repo root with migrations /
+  manage.py / wsgi.py / celery.py omitted) catches a real regression —
+  e.g. a new module with 0% coverage — without every PR fighting a
+  flaky threshold. The XML report is uploaded as a build artifact for
+  per-PR inspection. `source = app`, omits migrations / tests /
+  manage.py / wsgi.py / celery.py.
 
 - **`ruff format --check` in `ruff.yml`** — formatting is now enforced
   in CI. The 41-file one-off reformat landed in v1.3.1, so this gate can
@@ -71,8 +73,8 @@ or behavior changes.
   follow-up.
 - Coverage of `documents/tasks.py` (0%), `config/telemetry.py` (0%),
   and `documents/views.py` (45%) is low; these need DB-backed or worker-
-  backed integration tests, not unit tests. The 75% floor is set
-  deliberately below the current 81% to allow headroom.
+  backed integration tests, not unit tests. The 65% floor is set
+  deliberately below the current 70% to allow headroom.
 
 ## [1.3.1] — 2026-12-03
 
