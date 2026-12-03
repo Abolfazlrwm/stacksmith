@@ -4,6 +4,7 @@ The ingestion module is deliberately pure (no Django imports), so these
 tests run without a database. The PDF test generates a real PDF in-memory
 with PyMuPDF itself — no binary fixture committed.
 """
+
 from __future__ import annotations
 
 import pytest

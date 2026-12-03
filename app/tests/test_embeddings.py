@@ -5,6 +5,7 @@ docstring: "a missing optional dependency ... does not break the app"),
 so these tests exercise the documented stub provider and the dispatch
 contract without downloading anything.
 """
+
 from __future__ import annotations
 
 import pytest

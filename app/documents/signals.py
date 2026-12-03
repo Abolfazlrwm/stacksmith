@@ -1,4 +1,5 @@
 """Signals — kick off ingestion when a Document is created."""
+
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 
@@ -15,4 +16,5 @@ def queue_ingestion(sender, instance, created, **kwargs):
     # Import lazily so the signal module does not require Celery at import time
     # (e.g. during makemigrations on a fresh checkout).
     from .tasks import ingest_document
+
     ingest_document.delay(instance.id)

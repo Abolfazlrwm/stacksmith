@@ -10,6 +10,7 @@ only pytest, not pytest-django). We build the request with
 RequestFactory and call the view function directly — the same pattern
 test_health uses for the readiness matrix.
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -36,6 +37,7 @@ def test_service_root_reports_real_version():
     resp = config_urls.health_root(rf.get("/"))
     assert resp.status_code == 200
     import json
+
     body = json.loads(resp.content)
     assert body["service"] == "docubot"
     assert body["version"] == expected

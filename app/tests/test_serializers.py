@@ -2,6 +2,7 @@
 
 Pure validation: no database access anywhere in this module.
 """
+
 from __future__ import annotations
 
 from chat.serializers import (

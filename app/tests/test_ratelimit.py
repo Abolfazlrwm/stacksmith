@@ -21,6 +21,7 @@ invoke it — instead we test the middleware directly against a stub
 get_response, exercising the policy and the enforcement separately.
 This keeps the suite fast and free of network calls.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -75,6 +76,7 @@ def fresh_owner():
     bucket.
     """
     import uuid
+
     return f"user-{uuid.uuid4().hex[:8]}"
 
 
@@ -99,6 +101,7 @@ def locmem_cache(monkeypatch):
 # ---------------------------------------------------------------------------
 # parse_rate — the policy parser
 # ---------------------------------------------------------------------------
+
 
 def test_parse_rate_minutes():
     r = parse_rate("60/m")
@@ -149,6 +152,7 @@ def test_default_limit_can_be_overridden_via_env(monkeypatch):
 # policy resolution — what gets limited, what doesn't
 # ---------------------------------------------------------------------------
 
+
 def test_health_paths_are_exempt():
     mw = RateLimitMiddleware(_stub_get_response)
     for path in ("/health/live/", "/health/ready/"):
@@ -186,6 +190,7 @@ def test_documents_path_is_not_yet_limited():
 # ---------------------------------------------------------------------------
 # enforcement — the counter and the 429
 # ---------------------------------------------------------------------------
+
 
 def test_first_request_passes_and_sets_headers(locmem_cache, fresh_owner):
     mw = RateLimitMiddleware(_stub_get_response)

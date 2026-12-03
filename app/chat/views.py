@@ -11,6 +11,7 @@ The owner is taken from the request — for v1.2 we use a simple header
 (X-Docubot-Owner) set by the reverse proxy after auth. A future phase can
 swap this for a real session/JWT without changing this view.
 """
+
 from __future__ import annotations
 
 import logging
@@ -71,7 +72,8 @@ class ChatView(APIView):
         with transaction.atomic():
             if conversation_id:
                 conv = Conversation.objects.filter(
-                    id=conversation_id, owner=owner,
+                    id=conversation_id,
+                    owner=owner,
                 ).first()
                 if conv is None:
                     return Response(
@@ -84,7 +86,9 @@ class ChatView(APIView):
                     title=question[:80],
                 )
             Message.objects.create(
-                conversation=conv, role=Message.Role.USER, content=question,
+                conversation=conv,
+                role=Message.Role.USER,
+                content=question,
             )
             assistant_msg = Message.objects.create(
                 conversation=conv,
@@ -105,8 +109,9 @@ class ChatView(APIView):
             "retrieved_count": len(hits),
             "model": llm_resp.model,
         }
-        return Response(ChatResponseSerializer(resp_data).data,
-                        status=status.HTTP_200_OK)
+        return Response(
+            ChatResponseSerializer(resp_data).data, status=status.HTTP_200_OK
+        )
 
 
 def _resolve_citations(text: str, hits) -> list[dict]:
@@ -133,12 +138,14 @@ def _resolve_citations(text: str, hits) -> list[dict]:
     out = []
     for i in cited_indices:
         h = hits[i]
-        out.append({
-            "chunk_id": h.chunk_id,
-            "document_id": h.document_id,
-            "document_title": h.document_title,
-            "ordinal": h.ordinal,
-            "score": round(h.score, 4),
-            "snippet": h.text[:300] + ("..." if len(h.text) > 300 else ""),
-        })
+        out.append(
+            {
+                "chunk_id": h.chunk_id,
+                "document_id": h.document_id,
+                "document_title": h.document_title,
+                "ordinal": h.ordinal,
+                "score": round(h.score, 4),
+                "snippet": h.text[:300] + ("..." if len(h.text) > 300 else ""),
+            }
+        )
     return out
