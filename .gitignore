@@ -2,6 +2,11 @@
 __pycache__/
 *.py[cod]
 .venv/
+# Test/coverage artifacts (pytest-cov writes .coverage + coverage.xml)
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
 
 # Environment & secrets
 .env

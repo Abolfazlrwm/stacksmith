@@ -23,10 +23,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import config.urls as config_urls
 from django.test import RequestFactory
 from django.urls import resolve
-
-import config.urls as config_urls
 
 VERSION_FILE = Path(__file__).resolve().parents[2] / "VERSION"
 CHAT_HTML = Path(__file__).resolve().parents[1] / "templates" / "chat.html"

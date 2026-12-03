@@ -2,15 +2,17 @@
 name: ruff
 
 # Python linting in CI — the backstop for contributors who do not
-# install pre-commit. Runs `ruff check` (the flake8+isort+pyupgrade
-# surface) on app/. Formatting (`ruff format`) is intentionally not
-# enforced here yet: 41 existing files would need a one-off reformat
-# commit, which is tracked separately; lint correctness is the bar that
-# catches real bugs (unused imports, undefined names, f-string mistakes).
+# install pre-commit. Runs both `ruff check` (lint correctness: unused
+# imports, undefined names, import sorting, bugbear patterns) and
+# `ruff format --check` (formatting) on app/. Both read their config
+# from pyproject.toml [tool.ruff] / [tool.ruff.lint] / [tool.ruff.format].
 #
-# Pre-commit already runs the same `ruff check --fix` + `ruff format`
-# locally; this workflow closes the "skipped pre-commit" loophole for
-# the lint half. (ADR-0032 records the conventional-commits analogue.)
+# Formatting enforcement was added in v1.3.2: the 41-file one-off
+# reformat landed in v1.3.1, so the format gate can now be enforced
+# without a noisy diff. Pre-commit already runs the same
+# `ruff check --fix` + `ruff format` locally; this workflow closes the
+# "skipped pre-commit" loophole. (ADR-0032 records the conventional-
+# commits analogue.)
 
 on:
   push:
@@ -47,4 +49,12 @@ jobs:
         run: pip install ruff==0.8.0
 
       - name: Lint app/ with ruff
+        # Reads [tool.ruff.lint] from pyproject.toml (E/F/W/I/UP/B).
         run: ruff check --output-format=github app/
+
+      - name: Check formatting with ruff format
+        # Reads [tool.ruff.format] from pyproject.toml. The 41-file
+        # one-off reformat landed in v1.3.1, so this gate can now be
+        # enforced without a noisy diff. --check fails the step if any
+        # file would be reformatted; it does not modify files.
+        run: ruff format --check app/

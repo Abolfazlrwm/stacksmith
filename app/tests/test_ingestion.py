@@ -8,7 +8,6 @@ with PyMuPDF itself — no binary fixture committed.
 from __future__ import annotations
 
 import pytest
-
 from documents.ingestion import (
     CHUNK_CHARS,
     CHUNK_OVERLAP,
@@ -21,14 +20,13 @@ from documents.ingestion import (
     split_chunks,
 )
 
-
 # ---------------------------------------------------------------------------
 # extraction
 # ---------------------------------------------------------------------------
 
 
 def test_extract_text_plain():
-    out = extract_text("hello document\nsecond line\n".encode("utf-8"))
+    out = extract_text(b"hello document\nsecond line\n")
     assert "hello document" in out
     assert "second line" in out
 

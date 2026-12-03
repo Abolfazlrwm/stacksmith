@@ -112,7 +112,7 @@ class Chunk(models.Model):
                 name="uniq_doc_ordinal",
             ),
         ]
-        indexes = [
+        indexes: list[models.Index] = [
             # HNSW index for fast approximate nearest-neighbor search.
             # Built in a migration (see 0002_chunk_vector_index).
         ]

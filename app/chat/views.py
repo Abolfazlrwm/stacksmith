@@ -19,11 +19,10 @@ import re
 
 from django.db import transaction
 from django.http import HttpRequest
+from rag.retrieval import retrieve
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
-
-from rag.retrieval import retrieve
 
 from .llm import answer as llm_answer
 from .models import Conversation, Message
