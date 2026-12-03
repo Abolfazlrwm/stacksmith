@@ -7,6 +7,7 @@ post_save signal enqueues the ingest task.
 GET /api/documents/ -> list this owner's documents with their ingestion
 status, so the UI can show a progress indicator.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -42,14 +43,33 @@ _SHA256_HEX = re.compile(r"[0-9a-f]{64}")
 class DocumentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Document
-        fields = ("id", "title", "kind", "source", "status", "chunk_count",
-                  "byte_size", "error", "created_at", "updated_at")
-        read_only_fields = ("id", "status", "chunk_count", "byte_size",
-                            "error", "created_at", "updated_at", "kind")
+        fields = (
+            "id",
+            "title",
+            "kind",
+            "source",
+            "status",
+            "chunk_count",
+            "byte_size",
+            "error",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = (
+            "id",
+            "status",
+            "chunk_count",
+            "byte_size",
+            "error",
+            "created_at",
+            "updated_at",
+            "kind",
+        )
 
 
 class DocumentCreateSerializer(serializers.Serializer):
     """Multipart upload: title (optional) + file."""
+
     file = serializers.FileField()
     title = serializers.CharField(max_length=512, required=False, allow_blank=True)
 
@@ -112,17 +132,25 @@ class DocumentListCreateView(ListCreateAPIView):
             # Both the filename and the owner header are attacker-controlled,
             # so they are projected through log_safe() first: a raw CR/LF in
             # either value could forge or split log entries (py/log-injection).
-            logger.warning("rejected upload %s for owner %s: %s",
-                           log_safe(name), log_safe(owner), log_safe(str(exc)))
-            return Response({"detail": "invalid or unsupported file"},
-                            status=status.HTTP_400_BAD_REQUEST)
+            logger.warning(
+                "rejected upload %s for owner %s: %s",
+                log_safe(name),
+                log_safe(owner),
+                log_safe(str(exc)),
+            )
+            return Response(
+                {"detail": "invalid or unsupported file"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         # The stored filename is the hex digest, never the client-supplied
         # name; the whitelist guard pins the value to [0-9a-f]{64} so the
         # path below is provably checksum-keyed (py/path-injection barrier).
         if not _SHA256_HEX.fullmatch(checksum):
-            return Response({"detail": "checksum computation failed"},
-                            status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+            return Response(
+                {"detail": "checksum computation failed"},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
 
         # Persist the raw bytes to the upload volume BEFORE creating the
         # row, so the ingest task can read them. The candidate path is built
@@ -134,12 +162,17 @@ class DocumentListCreateView(ListCreateAPIView):
         upload_root = getattr(settings, "DOCUBOT_UPLOAD_ROOT", "/data/uploads")
         root_norm = os.path.normpath(upload_root)
         target = os.path.normpath(
-            os.path.join(root_norm, owner_dir_name(owner), checksum))
+            os.path.join(root_norm, owner_dir_name(owner), checksum)
+        )
         if not target.startswith(root_norm + os.sep):
-            logger.warning("upload %s for owner %s: target escapes upload root",
-                           log_safe(name), log_safe(owner))
-            return Response({"detail": "invalid upload target"},
-                            status=status.HTTP_400_BAD_REQUEST)
+            logger.warning(
+                "upload %s for owner %s: target escapes upload root",
+                log_safe(name),
+                log_safe(owner),
+            )
+            return Response(
+                {"detail": "invalid upload target"}, status=status.HTTP_400_BAD_REQUEST
+            )
         os.makedirs(os.path.dirname(target), exist_ok=True)
         # Write atomically: write to a tmp file, then rename.
         tmp = target + ".tmp"

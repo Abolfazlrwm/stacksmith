@@ -4,6 +4,7 @@ This is the async half of the upload flow. The HTTP handler stores the raw
 bytes and creates a Document row (status=pending); this task does the heavy
 work off the request thread.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -38,12 +39,7 @@ def ingest_document(self, document_id: int) -> None:
     from rag.embeddings import embed_texts
 
     with transaction.atomic():
-        doc = (
-            Document.objects
-            .select_for_update()
-            .filter(id=document_id)
-            .first()
-        )
+        doc = Document.objects.select_for_update().filter(id=document_id).first()
         if doc is None:
             log.warning("ingest_document: document %s not found", document_id)
             return
@@ -84,8 +80,7 @@ def ingest_document(self, document_id: int) -> None:
             doc.status = Document.Status.READY
             doc.raw_text = extracted.text
             doc.chunk_count = 0
-            doc.save(update_fields=["status", "raw_text", "chunk_count",
-                                     "updated_at"])
+            doc.save(update_fields=["status", "raw_text", "chunk_count", "updated_at"])
             return
 
         # Embed all chunks in one batch — the local model is most efficient
@@ -111,11 +106,17 @@ def ingest_document(self, document_id: int) -> None:
             doc.chunk_count = len(chunk_objs)
             doc.byte_size = len(raw)
             doc.status = Document.Status.READY
-            doc.save(update_fields=["raw_text", "chunk_count", "byte_size",
-                                     "status", "updated_at"])
+            doc.save(
+                update_fields=[
+                    "raw_text",
+                    "chunk_count",
+                    "byte_size",
+                    "status",
+                    "updated_at",
+                ]
+            )
 
-        log.info("ingest_document: %s ready, %d chunks",
-                 doc.id, len(chunk_objs))
+        log.info("ingest_document: %s ready, %d chunks", doc.id, len(chunk_objs))
 
     except Exception as exc:
         # Re-read in a fresh transaction to record the failure.
@@ -148,14 +149,18 @@ def _read_raw_bytes(doc: Document) -> bytes | None:
     # by a legacy ingest) is skipped rather than opening a path we cannot
     # prove is checksum-keyed.
     if not re.fullmatch(r"[0-9a-f]{64}", doc.checksum or ""):
-        log.error("refusing to read document %s: checksum %s is not a sha256 hex digest",
-                  doc.pk, re.sub(r"[^A-Za-z0-9._-]", "_", str(doc.checksum or ""))[:64])
+        log.error(
+            "refusing to read document %s: checksum %s is not a sha256 hex digest",
+            doc.pk,
+            re.sub(r"[^A-Za-z0-9._-]", "_", str(doc.checksum or ""))[:64],
+        )
         return None
     # Canonical traversal guard: normalize the candidate path, then verify
     # it stays under the normalized upload root on the taken branch, so the
     # open() below can only ever address the upload volume.
     target = os.path.normpath(
-        os.path.join(root_norm, owner_dir_name(doc.owner), doc.checksum))
+        os.path.join(root_norm, owner_dir_name(doc.owner), doc.checksum)
+    )
     if not target.startswith(root_norm + os.sep):
         log.error("refusing to read document %s: target escapes upload root", doc.pk)
         return None

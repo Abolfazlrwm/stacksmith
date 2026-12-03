@@ -1,4 +1,5 @@
 """Django settings for the docubot deployment smoke target."""
+
 import os
 from pathlib import Path
 
@@ -15,7 +16,7 @@ if not SECRET_KEY:
     else:
         raise RuntimeError(
             "DJANGO_SECRET_KEY is not set. Set it in .env "
-            "(generate one with: python -c \"import secrets;print(secrets.token_urlsafe(50))\")."
+            '(generate one with: python -c "import secrets;print(secrets.token_urlsafe(50))").'
         )
 DEBUG = os.environ.get("DJANGO_DEBUG", "false").lower() == "true"
 
@@ -81,7 +82,8 @@ FILE_UPLOAD_MAX_MEMORY_SIZE = 50 * 1024 * 1024
 # but during local dev it may run from another port. Allow the explicit
 # list, plus all origins when DEBUG=true for convenience.
 CORS_ALLOWED_ORIGINS = [
-    o for o in os.environ.get("DOCUBOT_CORS_ORIGINS", "http://localhost:5173").split(",")
+    o
+    for o in os.environ.get("DOCUBOT_CORS_ORIGINS", "http://localhost:5173").split(",")
     if o
 ]
 CORS_ALLOW_ALL_ORIGINS = DEBUG
@@ -217,9 +219,13 @@ LOGGING = {
 # weak admin password is the most realistic privilege-escalation path
 # on a single-host self-hosted deploy.
 AUTH_PASSWORD_VALIDATORS = [
-    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
-    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
-     "OPTIONS": {"min_length": 10}},
+    {
+        "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"
+    },
+    {
+        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+        "OPTIONS": {"min_length": 10},
+    },
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]

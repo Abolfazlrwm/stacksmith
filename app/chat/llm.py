@@ -9,6 +9,7 @@ The chat layer always passes the retrieved passages as context and asks the
 model to cite them by index. Each adapter normalizes the response to a
 ``LLMResponse`` so the chat view does not care which provider is configured.
 """
+
 from __future__ import annotations
 
 import logging
@@ -41,7 +42,9 @@ def get_model() -> str:
     return os.environ.get("DOCUBOT_LLM_MODEL", defaults.get(provider, "gpt-4o-mini"))
 
 
-def answer(question: str, context_passages: list[str], *, owner: str = "") -> LLMResponse:
+def answer(
+    question: str, context_passages: list[str], *, owner: str = ""
+) -> LLMResponse:
     """Answer `question` using the retrieved `context_passages`.
 
     The system prompt instructs the model to answer only from the context
@@ -74,7 +77,8 @@ def answer(question: str, context_passages: list[str], *, owner: str = "") -> LL
         for i, p in enumerate(context_passages, start=1):
             parts.append(f"[{i}] {p}")
         user_msg = (
-            "Context passages:\n\n" + "\n\n".join(parts)
+            "Context passages:\n\n"
+            + "\n\n".join(parts)
             + f"\n\n---\n\nQuestion: {question}"
         )
 
@@ -89,6 +93,7 @@ def answer(question: str, context_passages: list[str], *, owner: str = "") -> LL
 
 def _answer_openai(system: str, user: str) -> LLMResponse:
     from openai import OpenAI
+
     client = OpenAI()
     resp = client.chat.completions.create(
         model=get_model(),
@@ -111,6 +116,7 @@ def _answer_openai(system: str, user: str) -> LLMResponse:
 
 def _answer_anthropic(system: str, user: str) -> LLMResponse:
     from anthropic import Anthropic
+
     client = Anthropic()
     resp = client.messages.create(
         model=get_model(),
@@ -119,8 +125,10 @@ def _answer_anthropic(system: str, user: str) -> LLMResponse:
         messages=[{"role": "user", "content": user}],
     )
     text = "".join(block.text for block in resp.content if hasattr(block, "text"))
-    usage = {"prompt_tokens": resp.usage.input_tokens,
-             "completion_tokens": resp.usage.output_tokens}
+    usage = {
+        "prompt_tokens": resp.usage.input_tokens,
+        "completion_tokens": resp.usage.output_tokens,
+    }
     return LLMResponse(text=text, model=resp.model, usage=usage)
 
 
@@ -131,6 +139,7 @@ def _answer_ollama(system: str, user: str) -> LLMResponse:
     http://ollama:11434 — the service name in the compose stack).
     """
     import httpx
+
     base = os.environ.get("DOCUBOT_OLLAMA_URL", "http://ollama:11434")
     resp = httpx.post(
         f"{base}/v1/chat/completions",
@@ -173,12 +182,12 @@ def _answer_stub(question: str, passages: list[str]) -> LLMResponse:
         # Cite the top passage by [1]. The chat view resolves this back to
         # the actual chunk for the structured citation.
         snippet = passages[0].strip().split("\n")[0][:120]
-        text = (
-            f"Based on your documents, here is what I found [1]: "
-            f"{snippet}…"
-        )
+        text = f"Based on your documents, here is what I found [1]: " f"{snippet}…"
     return LLMResponse(
         text=text,
         model="stub",
-        usage={"prompt_tokens": len(question) // 4, "completion_tokens": len(text) // 4},
+        usage={
+            "prompt_tokens": len(question) // 4,
+            "completion_tokens": len(text) // 4,
+        },
     )

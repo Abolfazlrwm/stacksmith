@@ -2,6 +2,7 @@
 
 Pure functions, no Django imports, so they can be unit-tested in isolation.
 """
+
 from __future__ import annotations
 
 import re
@@ -23,7 +24,8 @@ class ExtractedText:
 def extract_pdf(data: bytes) -> str:
     """Extract plain text from a PDF using PyMuPDF."""
     import fitz  # PyMuPDF — imported lazily so the app starts even if the
-                # wheel is missing (CI drills run without it).
+
+    # wheel is missing (CI drills run without it).
     text_parts: list[str] = []
     with fitz.open(stream=data, filetype="pdf") as doc:
         for page in doc:
@@ -63,8 +65,9 @@ def extract(data: bytes, kind: str) -> ExtractedText:
     raise ValueError(f"unknown document kind: {kind!r}")
 
 
-def split_chunks(text: str, *, size: int = CHUNK_CHARS,
-                 overlap: int = CHUNK_OVERLAP) -> list[str]:
+def split_chunks(
+    text: str, *, size: int = CHUNK_CHARS, overlap: int = CHUNK_OVERLAP
+) -> list[str]:
     """Split `text` into overlapping chunks of ~`size` characters.
 
     Splits on paragraph boundaries where possible to avoid cutting sentences
@@ -91,7 +94,7 @@ def split_chunks(text: str, *, size: int = CHUNK_CHARS,
         if chunk:
             chunks.append(chunk)
         # Advance; if we landed on a newline, step past it.
-        start = boundary + (1 if text[boundary:boundary + 1] == "\n" else 0)
+        start = boundary + (1 if text[boundary : boundary + 1] == "\n" else 0)
     return chunks
 
 
@@ -186,4 +189,3 @@ def validate_upload(filename: str, data: bytes) -> str:
                 f"file {filename!r} is not valid UTF-8 text; refusing upload"
             ) from exc
     return kind
-

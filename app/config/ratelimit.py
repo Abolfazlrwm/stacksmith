@@ -27,6 +27,7 @@ no view code runs (so no LLM call, no retrieval, no DB write).
 ADR-0038 records the threat model and the choice of fixed-window over
 sliding-window and over a third-party library.
 """
+
 from __future__ import annotations
 
 import logging
@@ -59,9 +60,7 @@ DEFAULT_LIMIT = os.environ.get("DOCUBOT_RATELIMIT_RATE", "60/m")
 # externally-facing ones). Health probes are NOT in here — they are
 # probed every few seconds by the readiness check and would burn
 # through any reasonable limit.
-DEFAULT_DECORATED_PATHS = (
-    "/api/chat/",
-)
+DEFAULT_DECORATED_PATHS = ("/api/chat/",)
 
 _RATE_RE = re.compile(r"^\s*(\d+)\s*/\s*([smhd])\s*$")
 _WINDOW_SECONDS = {"s": 1, "m": 60, "h": 3600, "d": 86400}
@@ -183,7 +182,9 @@ class RateLimitMiddleware:
             log.info(
                 "ratelimit: 429 owner=%s bucket=%s current=%d limit=%d",
                 log_safe(request.headers.get("X-Docubot-Owner", "?")),
-                bucket, current, limit.count,
+                bucket,
+                current,
+                limit.count,
             )
             resp = HttpResponse(status=429)
             resp["Retry-After"] = str(retry_after)

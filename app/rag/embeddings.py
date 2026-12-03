@@ -13,6 +13,7 @@ This module is imported lazily by the documents task, so a missing optional
 dependency (e.g. sentence-transformers not installed in CI) does not break
 the app — it only breaks ingestion.
 """
+
 from __future__ import annotations
 
 import logging
@@ -87,9 +88,9 @@ def _embed_local(texts: Sequence[str]) -> list[list[float]]:
     """
     global _LOCAL_MODEL
     if _LOCAL_MODEL is None:
-        log.info("[rag] loading sentence-transformers model %s",
-                 DEFAULT_MODEL_NAME)
+        log.info("[rag] loading sentence-transformers model %s", DEFAULT_MODEL_NAME)
         from sentence_transformers import SentenceTransformer
+
         _LOCAL_MODEL = SentenceTransformer(
             DEFAULT_MODEL_NAME,
             device=os.environ.get("DOCUBOT_EMBED_DEVICE", "cpu"),
@@ -103,6 +104,7 @@ def _embed_local(texts: Sequence[str]) -> list[list[float]]:
 def _embed_openai(texts: Sequence[str]) -> list[list[float]]:
     """OpenAI embeddings. Requires OPENAI_API_KEY and a 1536-dim migration."""
     from openai import OpenAI
+
     client = OpenAI()  # picks up OPENAI_API_KEY from the environment
     resp = client.embeddings.create(
         input=list(texts),

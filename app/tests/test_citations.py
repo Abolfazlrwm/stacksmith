@@ -6,6 +6,7 @@ appearance, and falls back to a score-ranked list when the model cited
 nothing. These tests pin that contract — it is what the UI renders as
 "sources".
 """
+
 from __future__ import annotations
 
 from dataclasses import dataclass

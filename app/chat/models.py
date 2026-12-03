@@ -1,4 +1,5 @@
 """Conversation persistence — multi-turn chat history per user."""
+
 from django.db import models
 
 
@@ -22,7 +23,9 @@ class Message(models.Model):
         ASSISTANT = "assistant", "Assistant"
 
     conversation = models.ForeignKey(
-        Conversation, related_name="messages", on_delete=models.CASCADE,
+        Conversation,
+        related_name="messages",
+        on_delete=models.CASCADE,
     )
     role = models.CharField(max_length=16, choices=Role.choices)
     content = models.TextField()
