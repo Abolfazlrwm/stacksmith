@@ -1,4 +1,5 @@
 """Health check views — liveness and readiness."""
+
 import logging
 
 import redis
@@ -22,6 +23,7 @@ def ready(request):
     # /health/ready/ returns 503 so deploy.sh's canary check fails.
     # This simulates a bad release that passes liveness but fails readiness.
     import os
+
     if os.path.exists("/tmp/break_ready"):
         return JsonResponse(
             {"status": "not_ready", "checks": {"sentinel": "break_ready file present"}},
@@ -41,7 +43,9 @@ def ready(request):
         checks["postgres"] = "fail"
 
     try:
-        client = redis.from_url(settings.CACHES["default"]["LOCATION"], socket_timeout=2)
+        client = redis.from_url(
+            settings.CACHES["default"]["LOCATION"], socket_timeout=2
+        )
         client.ping()
         checks["redis"] = "ok"
     except Exception:  # noqa: BLE001

@@ -6,6 +6,7 @@ tested at the dispatch boundary only: we verify `answer()` routes to the
 right adapter with the right prompt, then hand the test a canned response —
 no API keys, no network.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -106,7 +107,9 @@ def test_answer_routes_to_anthropic(monkeypatch):
 
 def test_answer_routes_to_ollama(monkeypatch):
     monkeypatch.setenv("DOCUBOT_LLM_PROVIDER", "ollama")
-    monkeypatch.setattr(llm, "_answer_ollama", lambda s, u: LLMResponse(text="ok", model="m"))
+    monkeypatch.setattr(
+        llm, "_answer_ollama", lambda s, u: LLMResponse(text="ok", model="m")
+    )
     assert answer("q", ["p"]).text == "ok"
 
 

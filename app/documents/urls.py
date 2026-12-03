@@ -1,4 +1,5 @@
 """Documents URL routes."""
+
 from django.urls import path
 
 from .views import DocumentListCreateView

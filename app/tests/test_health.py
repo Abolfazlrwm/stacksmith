@@ -4,6 +4,7 @@
 redis; both dependencies are faked here so the status matrix (ok / fail
 / sentinel) can be proven without any infrastructure.
 """
+
 from __future__ import annotations
 
 import pytest

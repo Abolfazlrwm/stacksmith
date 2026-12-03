@@ -18,6 +18,7 @@ These tests, like the rest of the suite, do not depend on
 pytest-django. They use Django's RequestFactory and the URL resolver
 directly.
 """
+
 from __future__ import annotations
 
 from pathlib import Path
@@ -46,7 +47,11 @@ def test_demo_route_serves_showcase_html():
     rf = RequestFactory()
     resp = view(rf.get("/demo/"))
     assert resp.status_code == 200
-    body = resp.rendered_content if hasattr(resp, "rendered_content") else resp.content.decode()
+    body = (
+        resp.rendered_content
+        if hasattr(resp, "rendered_content")
+        else resp.content.decode()
+    )
     # The showcase mentions the product name and the version — a broken
     # or empty deploy would miss both.
     assert "docubot" in body
@@ -72,7 +77,9 @@ def test_chat_html_no_longer_hardcodes_version():
     # The old hardcoded marker must be gone — this is the regression
     # we are pinning against.
     assert ">v1.2.0<" not in html, "chat.html still hardcodes v1.2.0 in the badge"
-    assert ">v1.2." not in html, "chat.html still hardcodes a v1.2.x version in the badge"
+    assert (
+        ">v1.2." not in html
+    ), "chat.html still hardcodes a v1.2.x version in the badge"
     # The runtime fetch from / must be wired up.
     assert 'fetch("/"' in html, "chat.html does not fetch the version from /"
 
@@ -83,9 +90,9 @@ def test_version_file_is_not_drifted_against_changelog():
     # running version to its notes.
     version = VERSION_FILE.read_text().strip()
     changelog = (Path(__file__).resolve().parents[2] / "CHANGELOG.md").read_text()
-    assert f"[{version}]" in changelog, (
-        f"VERSION is {version} but CHANGELOG.md has no [{version}] section"
-    )
+    assert (
+        f"[{version}]" in changelog
+    ), f"VERSION is {version} but CHANGELOG.md has no [{version}] section"
 
 
 def test_root_endpoint_reports_version_that_demo_will_fetch():
@@ -95,6 +102,7 @@ def test_root_endpoint_reports_version_that_demo_will_fetch():
     resp = config_urls.health_root(rf.get("/"))
     assert resp.status_code == 200
     import json
+
     body = json.loads(resp.content)
     assert "version" in body
     assert body["version"] == VERSION_FILE.read_text().strip()

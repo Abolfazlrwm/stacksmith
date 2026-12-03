@@ -5,6 +5,7 @@ tests run without a database. They pin the security contract: the projected
 directory name can never escape the upload root, no matter what the
 X-Docubot-Owner header contained.
 """
+
 from __future__ import annotations
 
 import os
@@ -66,11 +67,11 @@ def test_owner_dir_name_empty_falls_back_to_shared():
 # ---------------------------------------------------------------------------
 
 _FORGING_PAYLOADS = [
-    "line1\nline2",            # LF splits the entry
-    "line1\r\nline2",          # CRLF
-    "line1\rline2",            # CR alone
-    "\x1b[31mred\x1b[0m",      # ANSI re-colouring of a terminal
-    "\x00\x01\x02",            # control bytes
+    "line1\nline2",  # LF splits the entry
+    "line1\r\nline2",  # CRLF
+    "line1\rline2",  # CR alone
+    "\x1b[31mred\x1b[0m",  # ANSI re-colouring of a terminal
+    "\x00\x01\x02",  # control bytes
 ]
 
 

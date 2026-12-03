@@ -1,4 +1,5 @@
 """Enable the pgvector extension."""
+
 from django.db import migrations
 
 

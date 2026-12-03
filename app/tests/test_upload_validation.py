@@ -9,6 +9,7 @@ The sibling test_ingestion.py covers detect_kind, extraction, chunking,
 and token estimation. This file covers only validate_upload and the
 constants it exposes.
 """
+
 from __future__ import annotations
 
 import pytest
@@ -23,6 +24,7 @@ from documents.ingestion import (
 # ---------------------------------------------------------------------------
 # happy path — the three accepted kinds
 # ---------------------------------------------------------------------------
+
 
 def test_validate_accepts_real_text():
     assert validate_upload("notes.txt", b"hello world\n") == "text"
@@ -56,6 +58,7 @@ def test_validate_accepts_all_text_suffix_variants():
 # ---------------------------------------------------------------------------
 # layer 1 — extension allow-list
 # ---------------------------------------------------------------------------
+
 
 def test_validate_rejects_disallowed_extension():
     with pytest.raises(ValueError, match="unsupported file type"):
@@ -93,6 +96,7 @@ def test_allowed_extensions_matches_documented_set():
 # layer 2 — magic-byte sniff defeats name-spoofing
 # ---------------------------------------------------------------------------
 
+
 def test_validate_rejects_renamed_exe_as_pdf():
     """The headline attack: an EXE renamed to .pdf.
 
@@ -120,6 +124,7 @@ def test_magic_signatures_only_has_pdf_today():
 # ---------------------------------------------------------------------------
 # layer 3 — UTF-8 decode check defeats name-spoofing on text kinds
 # ---------------------------------------------------------------------------
+
 
 def test_validate_rejects_binary_renamed_to_txt():
     """A binary payload renamed to .txt must fail the UTF-8 decode check."""

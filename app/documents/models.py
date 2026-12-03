@@ -8,6 +8,7 @@ find the most semantically relevant passages for a chat query.
 The embedding itself is produced by the `rag` app (see rag/embeddings.py),
 which keeps the model and provider choice in one place.
 """
+
 from django.db import models
 from pgvector.django import VectorField
 
@@ -33,17 +34,21 @@ class Document(models.Model):
     title = models.CharField(max_length=512)
     kind = models.CharField(max_length=16, choices=Kind.choices)
     source = models.CharField(
-        max_length=1024, blank=True,
+        max_length=1024,
+        blank=True,
         help_text="Original filename or URL the document came from.",
     )
     checksum = models.CharField(
-        max_length=64, db_index=True,
+        max_length=64,
+        db_index=True,
         help_text="SHA-256 of the raw bytes; dedup key.",
     )
 
     # Lifecycle
     status = models.CharField(
-        max_length=16, choices=Status.choices, default=Status.PENDING,
+        max_length=16,
+        choices=Status.choices,
+        default=Status.PENDING,
         db_index=True,
     )
     raw_text = models.TextField(
@@ -56,7 +61,9 @@ class Document(models.Model):
 
     # Owner — multi-user: each user's collections are isolated.
     owner = models.CharField(
-        max_length=128, blank=True, db_index=True,
+        max_length=128,
+        blank=True,
+        db_index=True,
         help_text="Opaque owner identifier (e.g. username, API key id).",
     )
 
@@ -64,7 +71,8 @@ class Document(models.Model):
         ordering = ("-created_at",)
         constraints = [
             models.UniqueConstraint(
-                fields=["owner", "checksum"], name="uniq_owner_checksum",
+                fields=["owner", "checksum"],
+                name="uniq_owner_checksum",
             ),
         ]
         indexes = [
@@ -79,7 +87,9 @@ class Chunk(models.Model):
     """One retrievable passage of a Document, with its embedding."""
 
     document = models.ForeignKey(
-        Document, related_name="chunks", on_delete=models.CASCADE,
+        Document,
+        related_name="chunks",
+        on_delete=models.CASCADE,
     )
     ordinal = models.PositiveIntegerField(
         help_text="Position of this chunk within the document (0-based).",
@@ -98,7 +108,8 @@ class Chunk(models.Model):
         ordering = ("document", "ordinal")
         constraints = [
             models.UniqueConstraint(
-                fields=["document", "ordinal"], name="uniq_doc_ordinal",
+                fields=["document", "ordinal"],
+                name="uniq_doc_ordinal",
             ),
         ]
         indexes = [

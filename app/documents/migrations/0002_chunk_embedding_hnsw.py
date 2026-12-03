@@ -9,11 +9,11 @@ run inside a transaction block — Postgres needs to see intermediate
 commits to allow concurrent writes while the index builds. This matches
 the pattern used by `health/0001_enable_pgvector.py`.
 """
+
 from django.db import migrations
 
 
 class Migration(migrations.Migration):
-
     atomic = False
 
     dependencies = [

@@ -11,6 +11,7 @@ exercised through its documented stub provider).
 DB-backed behavior (upload → ingest → retrieve → chat end-to-end) is
 covered by the smoke stack, the demo corpus, and the drill workflows.
 """
+
 import os
 import sys
 from pathlib import Path

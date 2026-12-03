@@ -14,6 +14,7 @@ Two distinct owners can project onto the same directory name only when
 they normalize to the same slug; upload bytes are keyed by content
 checksum, so such a collision yields identical bytes and is harmless.
 """
+
 from __future__ import annotations
 
 import re

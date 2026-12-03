@@ -21,13 +21,26 @@ ENV PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1
 
 # Install only runtime libraries (no build-essential). The dist-upgrade
-# pulls current security patches for base-image OS packages (e.g. zlib1g)
-# at build time instead of inheriting the tag's snapshot state.
+# pulls current security patches for base-image OS packages (e.g. zlib1g,
+# curl, openssl) at build time instead of inheriting the tag's snapshot
+# state. dist-upgrade (not plain upgrade) is required so a package can
+# pull in new dependencies introduced by a security fix — plain upgrade
+# would skip those and leave the patched package unconfigured.
+#
+# Remaining scan findings (grype --only-fixed, post-dist-upgrade) are all
+# in the Python interpreter itself (3.12.16 → 14 Medium/Low CVEs, e.g.
+# CVE-2026-3446, CVE-2025-12781). They are fixed in Python 3.13.x/3.14.x
+# but NOT backported to the 3.12 line, so the only remediation is a
+# base-image bump to python:3.13-slim — tracked as a separate PR because
+# it needs CI build verification (torch/sentence-transformers wheels).
+# The grype workflow's --only-fixed gate does not flag these because the
+# Debian security tracker lists them as unfixed for the bookworm-python
+# combination; Trivy's ignore-unfixed likewise excludes them.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
        libpq5 curl \
-    && apt-get -y upgrade \
-    && rm -rf /var/lib/apt/lists/*
+    && apt-get -y dist-upgrade \
+    && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*
 
 # Copy installed Python packages from the builder stage.
 COPY --from=builder /install /usr/local

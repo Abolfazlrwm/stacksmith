@@ -1,4 +1,5 @@
 """OpenTelemetry instrumentation — call once at startup."""
+
 import os
 
 from opentelemetry import trace
@@ -23,10 +24,12 @@ def setup_telemetry(service_name: str = "docubot"):
 
     print(f"[telemetry] enabling, endpoint={endpoint}")
 
-    resource = Resource.create({
-        "service.name": service_name,
-        "service.version": os.environ.get("GIT_SHA", "dev"),
-    })
+    resource = Resource.create(
+        {
+            "service.name": service_name,
+            "service.version": os.environ.get("GIT_SHA", "dev"),
+        }
+    )
 
     provider = TracerProvider(resource=resource)
     exporter = OTLPSpanExporter(endpoint=endpoint)
@@ -37,24 +40,28 @@ def setup_telemetry(service_name: str = "docubot"):
     # does not crash the app.
     try:
         from opentelemetry.instrumentation.django import DjangoInstrumentor
+
         DjangoInstrumentor().instrument()
     except ImportError:  # optional instrumentation package not installed; skip
         pass
 
     try:
         from opentelemetry.instrumentation.psycopg import PsycopgInstrumentor
+
         PsycopgInstrumentor().instrument()
     except ImportError:  # optional instrumentation package not installed; skip
         pass
 
     try:
         from opentelemetry.instrumentation.redis import RedisInstrumentor
+
         RedisInstrumentor().instrument()
     except ImportError:  # optional instrumentation package not installed; skip
         pass
 
     try:
         from opentelemetry.instrumentation.celery import CeleryInstrumentor
+
         CeleryInstrumentor().instrument()
     except ImportError:  # optional instrumentation package not installed; skip
         pass
