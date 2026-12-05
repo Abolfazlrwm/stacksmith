@@ -2,12 +2,13 @@
 
 ## Supported Versions
 
-StackSmith is at `v1.2.9`. Security fixes land on the **latest release line**;
+StackSmith is at `v1.3.2`. Security fixes land on the **latest release line**;
 there is no long-term-support branch yet.
 
 | Version | Supported |
 |---------|-----------|
-| 1.2.x (latest) | yes |
+| 1.3.x (latest) | yes |
+| 1.2.x | no |
 | 1.1.x | no |
 | 1.0.x | no |
 | 0.x | no |
@@ -143,8 +144,11 @@ likely-affected component before filing:
 
 - **TLS is automated** — certbot runs in a renewal loop (ADR-0010) and
   reloads nginx after each successful renewal.
-- **Grafana is behind nginx with basic auth**. Port 3000 is not
-  exposed directly.
+- **Grafana is internal-only in the current compose stack**: the
+  service has no published host port, and the checked-in nginx configuration
+  does not proxy `/grafana/`. Access it through a deliberate local/SSH
+  tunnel when needed; do not open port 3000 on the public firewall. A future
+  public route must add explicit authentication and TLS before exposure.
 - **Alerts route to Slack** via Alertmanager (ADR-0011). A failed
   backup pages within 5 minutes; a stale backup pages within 26 hours.
 - **Single host.** There is no HA and no multi-tenant isolation story
