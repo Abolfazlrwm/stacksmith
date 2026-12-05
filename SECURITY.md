@@ -65,7 +65,7 @@ documents what multi-host isolation would require).
 
 ## Automated security scanning
 
-Five CI workflows scan every push and pull request:
+Security automation combines CI workflows with dependency automation. Trigger scope differs by workflow; see each workflow file for its exact events:
 
 - **CodeQL** (`.github/workflows/codeql.yml`) — semantic analysis of the
   Python app code. Runs on push, PR, and weekly on Monday. Results upload
