@@ -39,7 +39,7 @@ flowchart TB
 
     subgraph obs["Observability layer"]
         prom["Prometheus<br/>:9090"]
-        graf["Grafana<br/>/grafana/"]
+        graf["Grafana<br/>127.0.0.1:3000 (SSH tunnel)"]
         loki["Loki<br/>:3100"]
         tempo["Tempo<br/>:4318"]
         am["Alertmanager<br/>:9093"]
@@ -98,7 +98,7 @@ flowchart TB
 | Service | Image | Port | Purpose |
 |---|---|---|---|
 | prometheus | prom/prometheus | 9090 | Metrics scraper + alert evaluation |
-| grafana | grafana/grafana | 3000 (Docker network only; no host port) | Internal dashboards (5 provisioned) |
+| grafana | grafana/grafana | 3000 (127.0.0.1 only; SSH tunnel) | Local admin dashboards (5 provisioned) |
 | loki | grafana/loki | 3100 | Log storage (14-day retention) |
 | promtail | grafana/promtail | — | Docker log scraper → Loki |
 | tempo | grafana/tempo | 4318 (OTLP) | Trace storage (7-day retention) |
@@ -194,7 +194,8 @@ sequenceDiagram
 | 80 | TCP | 0.0.0.0/0 | HTTP (ACME + redirect) |
 | 443 | TCP | 0.0.0.0/0 | HTTPS |
 
-Grafana listens only on the Docker network and has no published host port.
-The checked-in nginx config does not currently expose a `/grafana/` route;
-do not add a public firewall rule for port 3000. All other container
-communication uses the private Docker bridge network.
+Grafana is published only on host loopback (`127.0.0.1:3000`) for local
+access or SSH port forwarding; it has no public interface binding. The
+checked-in nginx config does not expose a `/grafana/` route. Do not add a
+public firewall rule for port 3000. All other container communication uses
+the private Docker bridge network.
