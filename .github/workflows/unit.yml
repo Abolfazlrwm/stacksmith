@@ -41,7 +41,7 @@ jobs:
         # drill workflows; this job proves the pure logic layers.
         #
         # pytest-cov measures coverage; the fail-under gate lives in
-        # pyproject.toml [tool.coverage.report] (currently 75%, with the
+        # pyproject.toml [tool.coverage.report] (currently 65%, with the
         # suite at 81%). The XML report is uploaded to the workflow run
         # as an artifact so a coverage trend can be inspected per-PR.
         run: |
@@ -52,7 +52,7 @@ jobs:
         # --cov reads [tool.coverage.run] and [tool.coverage.report] from
         # pyproject.toml: source=app, omits migrations/tests/manage.py/
         # wsgi.py/celery.py, and fails the step if total coverage drops
-        # below fail-under (75%).
+        # below fail-under (65%).
         run: |
           python -m pytest app/tests -v --tb=short \
             --cov=app --cov-report=term-missing --cov-report=xml:coverage.xml
