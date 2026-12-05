@@ -270,8 +270,9 @@ OpenAPI 3.0 spec.
 
 ADR numbers are non-contiguous — gaps (0021/22, 0024, 0026/27, 0029)
 are drafts that were merged into adjacent ADRs before publication and
-are intentionally not renumbered. See
-[docs/adr/INDEX.md](docs/adr/INDEX.md) for the status of each.
+are intentionally not renumbered. The 32 published records are listed
+below; keep this navigation list in sync with the canonical
+[ADR index](docs/adr/INDEX.md).
 
 - [ADR-0001: compose as the deployment unit](docs/adr/0001-use-compose-as-the-deployment-unit.md)
 - [ADR-0002: blue-green with compose](docs/adr/0002-blue-green-with-compose.md)
