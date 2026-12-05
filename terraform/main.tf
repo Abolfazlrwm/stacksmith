@@ -129,12 +129,6 @@ resource "hcloud_firewall" "hcloud_fw" {
     port       = "443"
     source_ips = ["0.0.0.0/0", "::/0"]
   }
-  rule {
-    direction  = "in"
-    protocol   = "tcp"
-    port       = "3000"
-    source_ips = ["0.0.0.0/0", "::/0"]
-  }
 }
 
 resource "hcloud_server" "hcloud_server" {
@@ -176,11 +170,6 @@ resource "digitalocean_firewall" "do_fw" {
   inbound_rule {
     protocol         = "tcp"
     port_range       = "443"
-    source_addresses = ["0.0.0.0/0", "::/0"]
-  }
-  inbound_rule {
-    protocol         = "tcp"
-    port_range       = "3000"
     source_addresses = ["0.0.0.0/0", "::/0"]
   }
 }
