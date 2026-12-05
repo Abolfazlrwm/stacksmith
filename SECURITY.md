@@ -144,11 +144,13 @@ likely-affected component before filing:
 
 - **TLS is automated** — certbot runs in a renewal loop (ADR-0010) and
   reloads nginx after each successful renewal.
-- **Grafana is internal-only in the current compose stack**: the
-  service has no published host port, and the checked-in nginx configuration
-  does not proxy `/grafana/`. Access it through a deliberate local/SSH
-  tunnel when needed; do not open port 3000 on the public firewall. A future
-  public route must add explicit authentication and TLS before exposure.
+- **Grafana is bound to host loopback only** at `127.0.0.1:3000`;
+  it is not published on the public interface and the checked-in nginx
+  configuration does not proxy `/grafana/`. Grafana's own login remains
+  enabled, and `GRAFANA_ADMIN_PASSWORD` is required (there is no default
+  password). For remote administration, use
+  `ssh -L 3000:127.0.0.1:3000 <user>@<host>` and open
+  `http://127.0.0.1:3000/`. Do not open port 3000 on the public firewall.
 - **Alerts route to Slack** via Alertmanager (ADR-0011). A failed
   backup pages within 5 minutes; a stale backup pages within 26 hours.
 - **Single host.** There is no HA and no multi-tenant isolation story
