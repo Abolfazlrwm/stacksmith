@@ -35,8 +35,9 @@ mirror: <https://abolfazlrwm.github.io/stacksmith/> ·
 > **docubot** is a self-hosted document-chat platform: upload PDFs,
 > Markdown, and plain-text documents, then ask questions of them in a
 > chat interface. Answers are grounded in your own documents via
-> retrieval-augmented generation (RAG) over a `pgvector` index — no data
-> leaves your machine, and there is no per-seat cloud lock-in.
+> retrieval-augmented generation (RAG) over a `pgvector` index. The
+> corpus stays on your VPS; if you configure a remote LLM, retrieved
+> excerpts are sent to that provider. Local inference keeps them on-host.
 >
 > **StackSmith** is the production deployment kit for docubot: a single
 > VPS, no Kubernetes, no cloud lock-in — everything runs on one machine
@@ -101,7 +102,7 @@ The trade-offs against the obvious alternatives:
 | | **docubot** | Hosted SaaS (e.g. ChatGPT Plus, custom GPTs) | PrivateGPT | Dify |
 |---|---|---|---|---|
 | Self-hosted, no cloud lock-in | ✅ one VPS | ❌ | ✅ | ✅ |
-| Documents never leave your host | ✅ | ❌ | ✅ | ⚠️ depends on config |
+| Original files stay on your host | ✅ | ❌ | ✅ | ⚠️ depends on config |
 | Multi-user isolation | ✅ owner-scoped queries | n/a | ❌ single-user | ✅ |
 | Production ops included | ✅ backups, blue-green, SLOs, runbooks | ✅ (their problem) | ❌ | ⚠️ partial |
 | Observability stack | ✅ Prometheus + Loki + Tempo + Grafana | hidden | ❌ | ⚠️ |
@@ -121,8 +122,9 @@ that proves it on every push.
 - **RAG over pgvector** — semantic search of your corpus using
   Postgres-native vector storage; no separate vector DB to run.
 - **Multi-format ingestion** — PDF, Markdown, plain text.
-- **Self-hosted** — your documents never leave your machine. The LLM
-  call is the only outbound request, and you choose the provider.
+- **Self-hosted** — original files and the database stay on your machine.
+  Retrieved excerpts are sent to the LLM endpoint you configure; use a local
+  provider when document content must never leave the host.
 - **Multi-user** — per-user document collections and chat history.
 - **Open source** — MIT licensed, no proprietary runtime.
 
