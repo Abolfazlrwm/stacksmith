@@ -160,7 +160,7 @@ adds the SLO/SLI layer:
 | Scripts (`deploy.sh`, `backup-db.sh`, etc.) | CLI is stable; no breaking changes in v1.x |
 | Compose (`docker-compose.prod.yml`) | Service names and volumes are stable |
 | CI workflows (28) | No workflow removed without a replacement |
-| ADRs (30) | No ADR reversed without a superseding ADR |
+| ADRs (32) | No ADR reversed without a superseding ADR |
 
 ## Maturity model
 
@@ -303,6 +303,8 @@ are intentionally not renumbered. See
 - [ADR-0034: nginx exporter and the OSS latency gap](docs/adr/0034-nginx-exporter-and-oss-latency-gap.md)
 - [ADR-0035: latency and 5xx SLI from promtail metrics pipeline](docs/adr/0035-latency-sli-from-promtail-metrics.md)
 - [ADR-0036: docubot — real product surface, not a health-check stub](docs/adr/0036-docubot-real-product-surface.md)
+- [ADR-0037: app hardening — fail-closed defaults, upload validation](docs/adr/0037-app-hardening-fail-closed-defaults.md)
+- [ADR-0038: rate limiting on the LLM-bearing endpoint](docs/adr/0038-rate-limiting-on-chat-endpoint.md)
 
 ## Runbooks
 
