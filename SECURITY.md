@@ -128,6 +128,10 @@ likely-affected component before filing:
   name is echoed in the response, so it must be a bare filename.
 - **Filename length capped at 255 chars** before any disk I/O.
 
+### LLM data boundary
+
+- Uploaded source files and the database remain on the host. For a configured remote LLM, retrieved document excerpts, the user prompt, and relevant conversation context are sent to that provider as part of inference. The provider is an explicit outbound data processor; operators must choose a provider whose retention and processing terms fit their policy. A local LLM endpoint keeps that traffic within the deployment boundary.
+
 ### Rate limiting (v1.2.3 — ADR-0038)
 
 - **`/api/chat/` is rate-limited at 60/min per owner** (X-Docubot-Owner
