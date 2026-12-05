@@ -45,7 +45,7 @@ make smoke             # run the local smoke path
    python -m pytest app/tests -v --tb=short
    ```
 
-   The suite is 112 tests covering ingestion, chunking, citation
+   The suite is 127 tests covering ingestion, chunking, citation
    resolution, upload validation, the rate limiter, the version
    plumbing, the LLM adapters, the embedding stub, and the request
    serializers. It runs in under a second and needs no database —
