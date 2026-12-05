@@ -98,7 +98,7 @@ flowchart TB
 | Service | Image | Port | Purpose |
 |---|---|---|---|
 | prometheus | prom/prometheus | 9090 | Metrics scraper + alert evaluation |
-| grafana | grafana/grafana | 3000 (via nginx /grafana/) | Dashboards (5 provisioned) |
+| grafana | grafana/grafana | 3000 (Docker network only; no host port) | Internal dashboards (5 provisioned) |
 | loki | grafana/loki | 3100 | Log storage (14-day retention) |
 | promtail | grafana/promtail | — | Docker log scraper → Loki |
 | tempo | grafana/tempo | 4318 (OTLP) | Trace storage (7-day retention) |
@@ -193,7 +193,8 @@ sequenceDiagram
 | 22 | TCP | 0.0.0.0/0 | SSH |
 | 80 | TCP | 0.0.0.0/0 | HTTP (ACME + redirect) |
 | 443 | TCP | 0.0.0.0/0 | HTTPS |
-| 3000 | TCP | 0.0.0.0/0 | Grafana (restrict in production) |
 
-All other ports are closed. Internal container communication uses the
-Docker bridge network (no host port exposure).
+Grafana listens only on the Docker network and has no published host port.
+The checked-in nginx config does not currently expose a `/grafana/` route;
+do not add a public firewall rule for port 3000. All other container
+communication uses the private Docker bridge network.
