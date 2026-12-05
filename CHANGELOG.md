@@ -9,17 +9,14 @@ to [Semantic Versioning](https://semver.org/).
 ### Security
 
 - Clarify that remote LLM providers receive retrieved document excerpts and conversation context; local inference is required for a fully on-host data path.
-
-### CI
-
-- Correct stale unit-workflow comments to match the configured 65% coverage gate.
-
-### Security
-
 - Terraform no longer opens Grafana's internal port 3000 to the public
   internet; Grafana is bound to host loopback only, with no public interface
   binding or public firewall rule. Security policy and architecture docs now describe that boundary.
 - Update the supported security-fix line to the current 1.3.x release.
+
+### CI
+
+- Correct stale unit-workflow comments to match the configured 65% coverage gate.
 
 ### Docs
 
