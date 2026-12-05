@@ -6,6 +6,19 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+
+- Terraform no longer opens Grafana's internal port 3000 to the public
+  internet; Grafana remains on the Docker network without a published host
+  port. Security policy and architecture docs now describe that boundary.
+- Update the supported security-fix line to the current 1.3.x release.
+
+### Docs
+
+- Align the contributor guide's unit-test count with the current 127-test CI run.
+
+## [Unreleased]
+
 ## [1.3.2] — 2026-12-03
 
 The tooling-maturity release. Adds the three Python-quality gates the
