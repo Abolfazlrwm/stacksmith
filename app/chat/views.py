@@ -2,14 +2,16 @@
 
 Flow:
   1. Receive {question, conversation_id?, top_k?}
-  2. Retrieve top_k chunks for the question (RAG over pgvector)
-  3. Pass context to the LLM adapter (OpenAI / Anthropic / Ollama)
-  4. Persist the user message and the assistant answer (with citations)
-  5. Return {answer, citations, conversation_id, message_id, model}
+  2. Resolve the owner and, for a follow-up, load the conversation and its
+     recent turns (404 before any retrieval or LLM spend if it is not
+     this owner's conversation)
+  3. Retrieve top_k chunks for the question (RAG over pgvector)
+  4. Pass context + history to the LLM adapter (OpenAI / Anthropic / Ollama)
+  5. Persist the user message and the assistant answer (with citations)
+  6. Return {answer, citations, conversation_id, message_id, model}
 
-The owner is taken from the request — for v1.2 we use a simple header
-(X-Docubot-Owner) set by the reverse proxy after auth. A future phase can
-swap this for a real session/JWT without changing this view.
+The owner comes from the X-Docubot-Owner header set by the reverse proxy
+after auth; config/tenancy.py is the single place that interprets it.
 """
 
 from __future__ import annotations
@@ -20,11 +22,13 @@ import re
 from config.tenancy import owner_from_request
 from django.db import transaction
 from django.http import HttpRequest
+from django.utils import timezone
 from rag.retrieval import retrieve
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from .llm import MAX_HISTORY_MESSAGES, HistoryTurn, LLMUnavailable
 from .llm import answer as llm_answer
 from .models import Conversation, Message
 from .serializers import ChatRequestSerializer, ChatResponseSerializer
@@ -32,6 +36,7 @@ from .serializers import ChatRequestSerializer, ChatResponseSerializer
 log = logging.getLogger(__name__)
 
 CITATION_RE = re.compile(r"\[(\d+)\]")
+CONVERSATION_NOT_FOUND = {"detail": "conversation not found"}
 
 
 class ChatView(APIView):
@@ -47,33 +52,59 @@ class ChatView(APIView):
         top_k = ser.validated_data["top_k"]
         conversation_id = ser.validated_data.get("conversation_id")
 
-        # 1. Retrieve the most relevant chunks for this owner's corpus.
-        hits = retrieve(question, owner=owner, top_k=top_k)
+        # 1. A follow-up must belong to this owner. Checked first so a bad
+        #    id costs neither an embedding nor a (billed) LLM call.
+        conv: Conversation | None = None
+        history: list[HistoryTurn] = []
+        if conversation_id:
+            conv = Conversation.objects.filter(id=conversation_id, owner=owner).first()
+            if conv is None:
+                return Response(
+                    CONVERSATION_NOT_FOUND, status=status.HTTP_404_NOT_FOUND
+                )
+            history = recent_history(conv)
 
-        # 2. Ask the LLM, grounded in the retrieved passages.
+        # 2. Retrieve the most relevant chunks for this owner's corpus.
+        try:
+            hits = retrieve(
+                retrieval_query(question, history), owner=owner, top_k=top_k
+            )
+        except Exception:  # noqa: BLE001 - embedding model / database outage
+            log.exception("chat: retrieval failed")
+            return Response(
+                {"detail": "document search is temporarily unavailable"},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        # 3. Ask the LLM, grounded in the retrieved passages.
         passages = [h.text for h in hits]
-        llm_resp = llm_answer(question, passages, owner=owner)
+        try:
+            llm_resp = llm_answer(question, passages, owner=owner, history=history)
+        except (LLMUnavailable, NotImplementedError):
+            log.exception("chat: LLM provider failed")
+            return Response(
+                {"detail": "the language model is unavailable; try again later"},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
 
-        # 3. Map [1]/[2]/... back to the actual chunks for structured citations.
+        # 4. Map [1]/[2]/... back to the actual chunks for structured citations.
         citations = _resolve_citations(llm_resp.text, hits)
 
-        # 4. Persist the conversation turn.
+        # 5. Persist the conversation turn.
         with transaction.atomic():
-            if conversation_id:
-                conv = Conversation.objects.filter(
-                    id=conversation_id,
-                    owner=owner,
-                ).first()
-                if conv is None:
-                    return Response(
-                        {"detail": "conversation not found"},
-                        status=status.HTTP_404_NOT_FOUND,
-                    )
+            if conv is None:
+                conv = Conversation.objects.create(owner=owner, title=question[:80])
             else:
-                conv = Conversation.objects.create(
-                    owner=owner,
-                    title=question[:80],
+                # Bump updated_at (the list ordering key). auto_now only fires
+                # on Conversation.save(), never when a Message is added. If
+                # the conversation was deleted mid-request, report it gone.
+                touched = Conversation.objects.filter(pk=conv.pk).update(
+                    updated_at=timezone.now()
                 )
+                if not touched:
+                    return Response(
+                        CONVERSATION_NOT_FOUND, status=status.HTTP_404_NOT_FOUND
+                    )
             Message.objects.create(
                 conversation=conv,
                 role=Message.Role.USER,
@@ -89,7 +120,7 @@ class ChatView(APIView):
                 usage=llm_resp.usage or {},
             )
 
-        # 5. Shape the response.
+        # 6. Shape the response.
         resp_data = {
             "answer": llm_resp.text,
             "conversation_id": conv.id,
@@ -101,6 +132,27 @@ class ChatView(APIView):
         return Response(
             ChatResponseSerializer(resp_data).data, status=status.HTTP_200_OK
         )
+
+
+def recent_history(conv: Conversation) -> list[HistoryTurn]:
+    """The conversation's last turns, oldest first, bounded for the prompt."""
+    rows = conv.messages.order_by("-created_at", "-id").values("role", "content")[
+        :MAX_HISTORY_MESSAGES
+    ]
+    return [{"role": r["role"], "content": r["content"]} for r in reversed(rows)]
+
+
+def retrieval_query(question: str, history: list[HistoryTurn]) -> str:
+    """The text to embed for retrieval.
+
+    A follow-up such as "how often does it run?" carries no topic of its
+    own, so the previous user question is prepended. The LLM still sees the
+    bare question plus the full bounded history.
+    """
+    previous = next(
+        (t["content"] for t in reversed(history) if t["role"] == "user"), ""
+    )
+    return f"{previous}\n{question}" if previous else question
 
 
 def _resolve_citations(text: str, hits) -> list[dict]:
