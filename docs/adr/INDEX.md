@@ -59,13 +59,14 @@ ADR-NNNN: <title>
 | 0037   | [app hardening — fail-closed defaults, upload validation](0037-app-hardening-fail-closed-defaults.md) | accepted | 2026-11-17 |
 | 0038   | [rate limiting on the LLM-bearing chat endpoint](0038-rate-limiting-on-chat-endpoint.md) | accepted | 2026-11-18 |
 | 0039   | [a shared, writable upload volume for the API and the worker](0039-shared-upload-volume.md) | accepted | 2026-12-06 |
+| 0040   | [tenant resolution and cross-site write protection for the API](0040-tenancy-and-cross-site-writes.md) | accepted | 2026-12-06 |
 
 ## By theme
 
 - **Deployment** — 0001, 0002, 0008, 0025, 0039
 - **Backup and recovery** — 0003, 0006, 0007, 0012, 0023
 - **Observability** — 0004, 0009, 0014, 0011, 0030, 0033, 0034
-- **Security and supply chain** — 0005, 0013, 0016, 0017, 0019, 0020, 0023, 0025, 0037, 0038
+- **Security and supply chain** — 0005, 0013, 0016, 0017, 0019, 0020, 0023, 0025, 0037, 0038, 0040
 - **Performance** — 0018
 - **Infrastructure** — 0015, 0020, 0028
 - **Product** — 0036, 0037
