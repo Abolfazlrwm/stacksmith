@@ -1,0 +1,82 @@
+"""Retrieval against a real pgvector database (DOCUBOT_TEST_DB=postgres).
+
+Skipped on SQLite. The `integration` CI job runs these with the real
+migrations, so the HNSW index from documents/0002 exists.
+"""
+
+from __future__ import annotations
+
+import pytest
+from django.db import connection
+from documents.models import Chunk, Document
+from rag.embeddings import embed_texts
+from rag.retrieval import retrieve
+
+pytestmark = [pytest.mark.postgres, pytest.mark.django_db]
+
+
+def _doc(owner, texts, status=Document.Status.READY, title=None):
+    doc = Document.objects.create(
+        owner=owner,
+        title=title or f"{owner}-doc",
+        kind="text",
+        checksum=f"{owner}-{len(texts)}-{texts[0][:20]}",
+        status=status,
+    )
+    Chunk.objects.bulk_create(
+        Chunk(document=doc, ordinal=i, text=t, embedding=v)
+        for i, (t, v) in enumerate(zip(texts, embed_texts(texts), strict=True))
+    )
+    return doc
+
+
+def test_migrations_created_the_hnsw_index():
+    with connection.cursor() as cur:
+        cur.execute(
+            "SELECT indexdef FROM pg_indexes WHERE indexname = 'chunk_embedding_hnsw'"
+        )
+        row = cur.fetchone()
+    assert row is not None
+    assert "hnsw" in row[0] and "vector_cosine_ops" in row[0]
+
+
+def test_results_are_ranked_and_scoped_to_the_owner():
+    _doc("alice", ["backups are encrypted nightly", "chat ui renders citations"])
+    _doc("bob", ["backups are encrypted nightly with age"])
+    hits = retrieve("encrypted backups", owner="alice", top_k=5, min_score=0.0)
+    assert hits, "expected at least one hit"
+    assert all(h.document_title == "alice-doc" for h in hits)
+    assert hits[0].text == "backups are encrypted nightly"
+    assert [h.score for h in hits] == sorted((h.score for h in hits), reverse=True)
+
+
+def test_only_ready_documents_are_searched():
+    _doc("alice", ["restore drill runs in ci"], status=Document.Status.INGESTING)
+    assert retrieve("restore drill", owner="alice", min_score=0.0) == []
+
+
+def test_min_score_filters_weak_matches():
+    _doc("alice", ["completely unrelated gardening notes"])
+    assert retrieve("encrypted backups", owner="alice", min_score=0.5) == []
+
+
+def test_tenant_is_not_starved_by_closer_chunks_of_other_tenants():
+    """Regression for the HNSW post-filter problem (iterative index scans).
+
+    Bob owns 200 chunks that are *closer* to the query than any of Alice's.
+    A plain HNSW scan returns the ef_search (40) nearest chunks overall —
+    all Bob's — and the owner filter then leaves Alice with nothing.
+    Sequential scans are disabled so the planner must use the index.
+    """
+    query = "encrypted nightly backups retention policy"
+    _doc("bob", [f"{query} copy {i}" for i in range(200)])
+    _doc("alice", ["backups retention is thirty days", "nightly backups"])
+    with connection.cursor() as cur:
+        cur.execute("SET enable_seqscan = off")
+    try:
+        hits = retrieve(query, owner="alice", top_k=2, min_score=0.0)
+    finally:
+        with connection.cursor() as cur:
+            cur.execute("RESET enable_seqscan")
+    assert len(hits) == 2
+    assert {h.document_title for h in hits} == {"alice-doc"}

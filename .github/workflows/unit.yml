@@ -65,3 +65,53 @@ jobs:
           name: coverage-report
           path: coverage.xml
           retention-days: 14
+
+  integration:
+    name: Django app tests on pgvector Postgres
+    # The same suite as above, against the production database engine with
+    # the real migrations (CREATE EXTENSION vector, the HNSW index), plus
+    # the tests marked `postgres` that need pgvector operators.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_DB: docubot
+          POSTGRES_USER: docubot
+          POSTGRES_PASSWORD: ci-integration
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U docubot -d docubot"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DOCUBOT_TEST_DB: postgres
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: docubot
+      POSTGRES_USER: docubot
+      POSTGRES_PASSWORD: ci-integration
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install the unit-test dependency subset
+        run: |
+          grep -vE '^(torch|sentence-transformers)==' app/requirements.txt > /tmp/reqs.txt
+          python -m pip install -r /tmp/reqs.txt pytest==8.3.3 pytest-django==4.9.0
+
+      - name: Models and migrations are in sync
+        working-directory: app
+        env:
+          DJANGO_SETTINGS_MODULE: config.settings_test
+        run: python manage.py makemigrations --check --dry-run
+
+      - name: Run the suite against pgvector
+        run: python -m pytest app/tests -v --tb=short -rs
