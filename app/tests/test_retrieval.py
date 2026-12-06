@@ -60,6 +60,24 @@ def test_min_score_filters_weak_matches():
     assert retrieve("encrypted backups", owner="alice", min_score=0.5) == []
 
 
+def _pgvector_version() -> str:
+    with connection.cursor() as cur:
+        cur.execute("SELECT extversion FROM pg_extension WHERE extname = 'vector'")
+        return cur.fetchone()[0]
+
+
+def test_iterative_scan_is_enabled_inside_retrieval_transactions():
+    from django.db import transaction
+    from rag.retrieval import _enable_iterative_index_scan
+
+    with transaction.atomic():
+        _enable_iterative_index_scan()
+        with connection.cursor() as cur:
+            cur.execute("SHOW hnsw.iterative_scan")
+            value = cur.fetchone()[0]
+    assert value == "relaxed_order", f"pgvector {_pgvector_version()}: {value}"
+
+
 def test_tenant_is_not_starved_by_closer_chunks_of_other_tenants():
     """Regression for the HNSW post-filter problem (iterative index scans).
 
@@ -68,6 +86,9 @@ def test_tenant_is_not_starved_by_closer_chunks_of_other_tenants():
     all Bob's — and the owner filter then leaves Alice with nothing.
     Sequential scans are disabled so the planner must use the index.
     """
+    from django.db import transaction
+    from rag.retrieval import _enable_iterative_index_scan, models_pgvector_distance
+
     query = "encrypted nightly backups retention policy"
     _doc("bob", [f"{query} copy {i}" for i in range(200)])
     _doc("alice", ["backups retention is thirty days", "nightly backups"])
@@ -75,8 +96,19 @@ def test_tenant_is_not_starved_by_closer_chunks_of_other_tenants():
         cur.execute("SET enable_seqscan = off")
     try:
         hits = retrieve(query, owner="alice", top_k=2, min_score=0.0)
+        diagnostics = ""
+        if len(hits) != 2:
+            qs = (
+                Chunk.objects.filter(document__owner="alice")
+                .annotate(distance=models_pgvector_distance(embed_texts([query])[0]))
+                .order_by("distance")[:2]
+            )
+            with transaction.atomic():
+                _enable_iterative_index_scan()
+                plan = qs.explain()
+            diagnostics = f"pgvector {_pgvector_version()}\n{plan}"
     finally:
         with connection.cursor() as cur:
             cur.execute("RESET enable_seqscan")
-    assert len(hits) == 2
+    assert len(hits) == 2, diagnostics
     assert {h.document_title for h in hits} == {"alice-doc"}
