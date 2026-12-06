@@ -7,6 +7,7 @@ HNSW index created in the documents migration.
 from __future__ import annotations
 
 import logging
+import os
 from dataclasses import dataclass
 
 from django.db import DatabaseError, connection, transaction
@@ -27,8 +28,18 @@ class RetrievalHit:
     score: float  # similarity, higher is better (1 - cosine_distance)
 
 
+def default_min_score() -> float:
+    """Similarity floor below which a chunk is not worth citing.
+
+    0.20 suits all-MiniLM-L6-v2. Other models have different similarity
+    distributions (and the lexical stub scores keyword overlap low), so
+    operators tune it with DOCUBOT_RETRIEVAL_MIN_SCORE.
+    """
+    return float(os.environ.get("DOCUBOT_RETRIEVAL_MIN_SCORE", "0.20"))
+
+
 def retrieve(
-    query: str, *, owner: str, top_k: int = 5, min_score: float = 0.20
+    query: str, *, owner: str, top_k: int = 5, min_score: float | None = None
 ) -> list[RetrievalHit]:
     """Find the top_k chunks most similar to `query`, restricted to `owner`.
 
@@ -43,6 +54,8 @@ def retrieve(
         raise ValueError("retrieve() requires a non-blank owner")
     if not query.strip():
         return []
+    if min_score is None:
+        min_score = default_min_score()
 
     # Embed the query with the same model/provider used for chunks.
     qvec = embed_texts([query])[0]

@@ -110,6 +110,11 @@ def main() -> int:
     ap.add_argument("--host", default=DEFAULT_HOST,
                     help="base URL of the running docubot instance")
     ap.add_argument("--owner", default=DEFAULT_OWNER)
+    ap.add_argument(
+        "--require-citations",
+        action="store_true",
+        help="exit non-zero if the answer cites no passages (CI gate)",
+    )
     args = ap.parse_args()
 
     corpus = sorted(CORPUS_DIR.glob("*.md"))
@@ -160,6 +165,9 @@ def main() -> int:
             print(f"    {line}")
         print()
     print(f"model: {resp.get('model', '?')}")
+    if args.require_citations and not resp["citations"]:
+        print("[demo] ERROR: the answer cites no passages", file=sys.stderr)
+        return 2
     return 0
 
 

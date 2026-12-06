@@ -70,3 +70,33 @@ def test_local_provider_defers_import(monkeypatch):
     embeddings.embed_texts(["x"])
     assert embeddings._LOCAL_MODEL is None
     assert "sentence_transformers" not in __import__("sys").modules
+
+
+def _cos(a, b):
+    return sum(x * y for x, y in zip(a, b, strict=True))
+
+
+def test_stub_similarity_follows_shared_content_words(monkeypatch):
+    monkeypatch.setenv("DOCUBOT_EMBED_PROVIDER", "stub")
+    q, related, unrelated = embeddings.embed_texts(
+        [
+            "When do the encrypted backups run?",
+            "Backups run nightly; every backup is encrypted with age.",
+            "The chat UI renders citations beside each answer.",
+        ]
+    )
+    assert _cos(q, related) > 0.3
+    assert abs(_cos(q, unrelated)) < 0.15
+
+
+def test_stub_ignores_case_and_function_words(monkeypatch):
+    monkeypatch.setenv("DOCUBOT_EMBED_PROVIDER", "stub")
+    a, b = embeddings.embed_texts(["What is DOCUBOT?", "docubot"])
+    assert abs(_cos(a, b) - 1.0) < 1e-9
+
+
+def test_stub_handles_text_without_content_words(monkeypatch):
+    monkeypatch.setenv("DOCUBOT_EMBED_PROVIDER", "stub")
+    for text in ("", "?!", "the of and"):
+        vec = embeddings.embed_texts([text])[0]
+        assert abs(sum(v * v for v in vec) - 1.0) < 1e-9

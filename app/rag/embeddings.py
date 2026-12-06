@@ -16,8 +16,13 @@ the app — it only breaks ingestion.
 
 from __future__ import annotations
 
+import hashlib
 import logging
+import math
 import os
+import random
+import re
+from collections import Counter
 from collections.abc import Sequence
 
 log = logging.getLogger(__name__)
@@ -40,10 +45,10 @@ def embed_texts(texts: Sequence[str]) -> list[list[float]]:
     Dispatches on DOCUBOT_EMBED_PROVIDER:
       - local   (default) — sentence-transformers on the VPS
       - openai            — OpenAI text-embedding-3-small (1536-dim)
-      - stub              — deterministic hash-based vectors (no model, no
-                            network). For CI and `make demo` only; not for
-                            production because the vectors are not
-                            semantically meaningful.
+      - stub              — deterministic lexical vectors (hashed bag of
+                            words; no model, no network). For CI and
+                            `make demo` only: it matches keywords, not
+                            meaning.
     """
     if not texts:
         return []
@@ -57,24 +62,53 @@ def embed_texts(texts: Sequence[str]) -> list[list[float]]:
     raise NotImplementedError(f"unsupported embed provider: {provider!r}")
 
 
+_STUB_TOKEN = re.compile(r"[a-z0-9]+")
+# Function words carry no topic; dropping them keeps the stub's similarity
+# driven by content words, the way a real embedding model behaves.
+_STUB_STOPWORDS = frozenset(
+    "a an and are as at be by can do does for from how i if in is it its of on "
+    "or so that the this to was we what when where which who why will with you".split()
+)
+
+
 def _embed_stub(texts: Sequence[str]) -> list[list[float]]:
-    """Deterministic hash-based embeddings for tests.
+    """Deterministic lexical embeddings for tests, CI and `make demo`.
 
-    Each text is hashed to seed a small PRNG that fills a 384-dim vector,
-    so the same text always produces the same vector. The vectors are NOT
-    semantically meaningful — retrieval will only match exact or
-    near-exact text — which is exactly what tests and the demo need.
+    Feature hashing over content words: each word is hashed to one of the
+    384 dimensions (with a hashed sign) and weighted by 1 + ln(count), then
+    the vector is normalized. Texts that share words therefore have a
+    positive cosine similarity and unrelated texts are near zero, so
+    retrieval, ranking and citations are exercised end to end without a
+    model or network access. It is a keyword matcher, not a semantic model:
+    never use it in production.
+
+    Before v1.4.0 the stub seeded a PRNG with the whole text, so a question
+    never resembled any chunk and the CI chat load test always took the
+    "no context" path.
     """
-    import hashlib
-    import random
-
     out: list[list[float]] = []
     for text in texts:
-        seed = int.from_bytes(hashlib.sha256(text.encode("utf-8")).digest()[:8], "big")
-        rng = random.Random(seed)
-        vec = [rng.uniform(-1.0, 1.0) for _ in range(EMBEDDING_DIM)]
-        # Normalize to unit length so cosine distance behaves.
-        norm = sum(v * v for v in vec) ** 0.5 or 1.0
+        counts = Counter(
+            tok
+            for tok in _STUB_TOKEN.findall(text.lower())
+            if len(tok) > 1 and tok not in _STUB_STOPWORDS
+        )
+        vec = [0.0] * EMBEDDING_DIM
+        for tok, n in counts.items():
+            h = int.from_bytes(hashlib.sha256(tok.encode("utf-8")).digest()[:8], "big")
+            sign = 1.0 if (h >> 32) & 1 else -1.0
+            vec[h % EMBEDDING_DIM] += sign * (1.0 + math.log(n))
+        norm = math.sqrt(sum(v * v for v in vec))
+        if norm == 0.0:
+            # No content words (empty, punctuation, stopwords only): fall
+            # back to a text-seeded unit vector so the output is still a
+            # valid, deterministic embedding.
+            seed = int.from_bytes(
+                hashlib.sha256(text.encode("utf-8")).digest()[:8], "big"
+            )
+            rng = random.Random(seed)
+            vec = [rng.uniform(-1.0, 1.0) for _ in range(EMBEDDING_DIM)]
+            norm = math.sqrt(sum(v * v for v in vec)) or 1.0
         out.append([v / norm for v in vec])
     return out
 
