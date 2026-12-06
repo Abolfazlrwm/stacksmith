@@ -75,7 +75,11 @@ WSGI_APPLICATION = "config.wsgi.application"
 # API container (writes here on upload) and the worker container (reads here
 # during ingestion). See docker-compose.prod.yml for the volume mount.
 DOCUBOT_UPLOAD_ROOT = os.environ.get("DOCUBOT_UPLOAD_ROOT", "/data/uploads")
-# Max upload size the app will accept; nginx enforces a separate limit.
+# Max upload size the app will accept (413 above it). nginx enforces the
+# same ceiling with client_max_body_size; keep the two in agreement.
+DOCUBOT_MAX_UPLOAD_BYTES = int(
+    os.environ.get("DOCUBOT_MAX_UPLOAD_BYTES", str(50 * 1024 * 1024))
+)
 DATA_UPLOAD_MAX_MEMORY_SIZE = 50 * 1024 * 1024  # 50 MB
 FILE_UPLOAD_MAX_MEMORY_SIZE = 50 * 1024 * 1024
 

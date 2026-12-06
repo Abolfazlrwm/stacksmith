@@ -17,6 +17,7 @@ from __future__ import annotations
 import logging
 import re
 
+from config.tenancy import owner_from_request
 from django.db import transaction
 from django.http import HttpRequest
 from rag.retrieval import retrieve
@@ -33,23 +34,12 @@ log = logging.getLogger(__name__)
 CITATION_RE = re.compile(r"\[(\d+)\]")
 
 
-def _owner_from_request(request: HttpRequest) -> str:
-    """Resolve the owner string for this request.
-
-    v1.2: trust an X-Docubot-Owner header set by the reverse proxy. This is
-    deliberately simple — it lets us ship multi-user isolation without a
-    full auth system, and the README documents that the operator must set
-    the header in nginx after performing their own auth.
-    """
-    return request.headers.get("X-Docubot-Owner", "anonymous")
-
-
 class ChatView(APIView):
     """POST /api/chat/ — ask docubot a question."""
 
     def post(self, request: HttpRequest) -> Response:
         # Owner scoping — never mix users' corpora.
-        owner = _owner_from_request(request)
+        owner = owner_from_request(request)
 
         ser = ChatRequestSerializer(data=request.data)
         ser.is_valid(raise_exception=True)

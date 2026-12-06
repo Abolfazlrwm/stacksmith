@@ -14,6 +14,9 @@ import hashlib
 import logging
 from pathlib import Path, PurePath
 
+from config.tenancy import owner_from_request
+from django.conf import settings
+from django.db import IntegrityError, transaction
 from django.http import HttpRequest
 from rest_framework import serializers, status
 from rest_framework.generics import ListCreateAPIView
@@ -70,14 +73,16 @@ class DocumentListCreateView(ListCreateAPIView):
     """GET /api/documents/ — list; POST /api/documents/ — upload."""
 
     serializer_class = DocumentSerializer
-    queryset = Document.objects.all()
+    # raw_text holds the whole extracted file and is never serialized;
+    # deferring it keeps the list query from reading megabytes per row.
+    queryset = Document.objects.defer("raw_text")
 
     def get_queryset(self):
-        owner = _owner(self.request)
+        owner = owner_from_request(self.request)
         return self.queryset.filter(owner=owner)
 
     def create(self, request: HttpRequest, *args, **kwargs):
-        owner = _owner(request)
+        owner = owner_from_request(request)
         ser = DocumentCreateSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
         upload = ser.validated_data["file"]
@@ -99,8 +104,16 @@ class DocumentListCreateView(ListCreateAPIView):
             )
         title = ser.validated_data.get("title") or Path(name).stem
 
+        # The app enforces its own ceiling instead of relying on nginx alone
+        # (direct :8000 access in dev, or a proxy with a larger body limit).
+        max_bytes = settings.DOCUBOT_MAX_UPLOAD_BYTES
+        if upload.size is not None and upload.size > max_bytes:
+            return Response(
+                {"detail": f"file is larger than the {max_bytes} byte limit"},
+                status=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            )
+
         # Read fully into memory — these are text documents, not videos.
-        # A 50 MB cap is enforced at the web server; here we just hash+store.
         data = upload.read()
         checksum = hashlib.sha256(data).hexdigest()
 
@@ -151,22 +164,29 @@ class DocumentListCreateView(ListCreateAPIView):
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
 
-        doc = Document.objects.create(
-            owner=owner,
-            title=title,
-            kind=kind,
-            source=name,
-            checksum=checksum,
-            byte_size=len(data),
-            status=Document.Status.PENDING,
-        )
-        # The post_save signal enqueues the ingest task; we just return.
+        try:
+            with transaction.atomic():
+                doc = Document.objects.create(
+                    owner=owner,
+                    title=title,
+                    kind=kind,
+                    source=name,
+                    checksum=checksum,
+                    byte_size=len(data),
+                    status=Document.Status.PENDING,
+                )
+        except IntegrityError:
+            # Two concurrent uploads of the same file both passed the dedup
+            # check above; uniq_owner_checksum let exactly one insert win.
+            # The loser returns the winner's row, same as a sequential dup.
+            existing = Document.objects.filter(owner=owner, checksum=checksum).first()
+            if existing is None:
+                raise
+            return Response(
+                DocumentSerializer(existing).data, status=status.HTTP_200_OK
+            )
+        # The post_save signal enqueues the ingest task on commit.
         return Response(
             DocumentSerializer(doc).data,
             status=status.HTTP_201_CREATED,
         )
-
-
-def _owner(request: HttpRequest) -> str:
-    """Resolve owner from X-Docubot-Owner header (set by the reverse proxy)."""
-    return request.headers.get("X-Docubot-Owner", "anonymous")

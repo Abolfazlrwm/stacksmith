@@ -6,9 +6,13 @@ HNSW index created in the documents migration.
 
 from __future__ import annotations
 
+import logging
 from dataclasses import dataclass
 
+from django.db import DatabaseError, connection, transaction
 from documents.models import Chunk, Document
+
+log = logging.getLogger(__name__)
 
 
 @dataclass
@@ -24,39 +28,50 @@ class RetrievalHit:
 
 
 def retrieve(
-    query: str, *, owner: str = "", top_k: int = 5, min_score: float = 0.20
+    query: str, *, owner: str, top_k: int = 5, min_score: float = 0.20
 ) -> list[RetrievalHit]:
     """Find the top_k chunks most similar to `query`, restricted to `owner`.
 
-    `owner` is critical for multi-user isolation: user A must not retrieve
-    from user B's documents. Pass the same owner string that was set on the
-    Document rows.
+    `owner` is mandatory and must be non-blank: it is the multi-user
+    isolation boundary (user A must never retrieve user B's documents).
+    Before v1.4.0 an empty owner silently dropped the filter and searched
+    every tenant's corpus; that is now a programming error.
     """
     from .embeddings import embed_texts
 
+    if not owner or not owner.strip():
+        raise ValueError("retrieve() requires a non-blank owner")
     if not query.strip():
         return []
 
     # Embed the query with the same model/provider used for chunks.
     qvec = embed_texts([query])[0]
 
-    # pgvector cosine-distance search, restricted to this owner's documents.
-    # We join to Document so we can return the title for citation, and so we
-    # can filter on status=READY (don't retrieve from a half-ingested doc).
-    qs = Chunk.objects.select_related("document").filter(
-        document__status=Document.Status.READY
+    # Only READY documents of this owner; never a half-ingested document.
+    # .only() keeps the row narrow: select_related("document") would
+    # otherwise load each hit's full Document.raw_text (the whole extracted
+    # file) and every chunk's 384-float embedding, none of which is used.
+    qs = (
+        Chunk.objects.select_related("document")
+        .filter(
+            document__owner=owner,
+            document__status=Document.Status.READY,
+            embedding__isnull=False,
+        )
+        .only("id", "ordinal", "text", "document", "document__title")
+        .annotate(distance=models_pgvector_distance(qvec))
+        .order_by("distance")[:top_k]
     )
-    if owner:
-        qs = qs.filter(document__owner=owner)
 
-    # Ordered by cosine distance ascending (most similar first).
-    qs = qs.annotate(distance=models_pgvector_distance(qvec)).order_by("distance")[
-        :top_k
-    ]
+    with transaction.atomic():
+        _enable_iterative_index_scan()
+        rows = list(qs)
+    # relaxed_order may return near-ties slightly out of order; re-sort.
+    rows.sort(key=lambda c: float(c.distance))
 
     hits: list[RetrievalHit] = []
-    for chunk in qs:
-        # Convert distance (0=identical, 2=opposite) to similarity in [0,1].
+    for chunk in rows:
+        # Convert distance (0=identical, 2=opposite) to similarity.
         sim = 1.0 - float(chunk.distance)
         if sim < min_score:
             continue
@@ -71,6 +86,28 @@ def retrieve(
             )
         )
     return hits
+
+
+def _enable_iterative_index_scan() -> None:
+    """Let the HNSW scan keep going until the owner filter is satisfied.
+
+    An HNSW index scan returns the ``hnsw.ef_search`` (default 40) nearest
+    chunks across *all* tenants; the owner/status filter is applied
+    afterwards. With many tenants, a user's own chunks may not be among
+    those 40 and retrieval returns nothing even though they have matching
+    documents. pgvector >= 0.8 fixes this with iterative index scans.
+
+    SET LOCAL lasts until the end of the surrounding transaction. It runs in
+    a savepoint so an older pgvector (unknown parameter) degrades to the
+    previous behaviour instead of aborting the transaction.
+    """
+    if connection.vendor != "postgresql":
+        return
+    try:
+        with transaction.atomic(), connection.cursor() as cur:
+            cur.execute("SET LOCAL hnsw.iterative_scan = relaxed_order")
+    except DatabaseError:
+        log.info("pgvector without iterative index scans; using a plain HNSW scan")
 
 
 # Tiny shim so the import inside `retrieve` works without polluting the

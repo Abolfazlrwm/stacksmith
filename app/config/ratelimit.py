@@ -30,6 +30,7 @@ sliding-window and over a third-party library.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import os
 import re
@@ -40,6 +41,8 @@ from dataclasses import dataclass
 from django.core.cache import cache
 from django.http import HttpRequest, HttpResponse
 from documents.storage import log_safe
+
+from .tenancy import InvalidOwner, normalize_owner
 
 log = logging.getLogger(__name__)
 
@@ -93,15 +96,24 @@ def _client_key(request: HttpRequest, bucket: str) -> str:
     Scope by X-Docubot-Owner (the proxy sets it after auth). Fall back
     to the client IP so a misconfigured proxy that drops the header
     still gets per-client isolation rather than a single global bucket.
+
+    The identity is normalized with the same rules as the views (so
+    " alice" and "alice" share a bucket) and hashed, so a hostile header
+    cannot inject control characters into, or bloat, the Redis key.
     """
-    owner = request.headers.get("X-Docubot-Owner", "").strip()
+    raw_owner = request.headers.get("X-Docubot-Owner", "")
+    try:
+        owner = normalize_owner(raw_owner) if raw_owner.strip() else ""
+    except InvalidOwner:
+        owner = ""  # the view will 400 it; still count it per client IP
     if owner:
         identity = f"owner:{owner}"
     else:
         # X-Forwarded-For when the proxy sets it, else REMOTE_ADDR.
         xff = request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
         identity = f"ip:{xff or request.META.get('REMOTE_ADDR', 'unknown')}"
-    return f"rl:{bucket}:{identity}"
+    digest = hashlib.sha256(identity.encode("utf-8", "replace")).hexdigest()[:32]
+    return f"rl:{bucket}:{digest}"
 
 
 class RateLimitMiddleware:
