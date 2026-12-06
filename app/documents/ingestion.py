@@ -23,11 +23,13 @@ class ExtractedText:
 
 def extract_pdf(data: bytes) -> str:
     """Extract plain text from a PDF using PyMuPDF."""
-    import fitz  # PyMuPDF — imported lazily so the app starts even if the
+    # PyMuPDF, imported lazily so the app starts even if the wheel is
+    # missing (CI drills run without it). `pymupdf` is the supported module
+    # name; the legacy `fitz` alias emits a FutureWarning and is going away.
+    import pymupdf
 
-    # wheel is missing (CI drills run without it).
     text_parts: list[str] = []
-    with fitz.open(stream=data, filetype="pdf") as doc:
+    with pymupdf.open(stream=data, filetype="pdf") as doc:
         for page in doc:
             text_parts.append(page.get_text("text"))
     return "\n\n".join(text_parts).strip()
