@@ -81,17 +81,27 @@ def test_iterative_scan_is_enabled_inside_retrieval_transactions():
 def test_tenant_is_not_starved_by_closer_chunks_of_other_tenants():
     """Regression for the HNSW post-filter problem (iterative index scans).
 
-    Bob owns 200 chunks that are *closer* to the query than any of Alice's.
+    Bob owns 200 chunks (far more than ef_search) that are all *closer* to
+    the query than any of Alice's.
     A plain HNSW scan returns the ef_search (40) nearest chunks overall —
     all Bob's — and the owner filter then leaves Alice with nothing.
     Sequential scans are disabled so the planner must use the index.
     """
+    import random
+
     from django.db import transaction
     from rag.retrieval import _enable_iterative_index_scan, models_pgvector_distance
 
     query = "encrypted nightly backups retention policy"
-    _doc("bob", [f"{query} copy {i}" for i in range(200)])
+    # Alice's documents exist first (as in a real shared deployment); Bob's
+    # 200 chunks all contain the full query, so every one of them is closer
+    # than Alice's, but each carries distinct filler words so they are not
+    # near-duplicates (a dense duplicate cluster is a different HNSW recall
+    # limit: pruned incoming links can make other nodes unreachable).
     _doc("alice", ["backups retention is thirty days", "nightly backups"])
+    rng = random.Random(7)
+    vocab = [f"term{n:03d}" for n in range(400)]
+    _doc("bob", [f"{query} {' '.join(rng.sample(vocab, 3))}" for _ in range(200)])
     with connection.cursor() as cur:
         cur.execute("SET enable_seqscan = off")
     try:
