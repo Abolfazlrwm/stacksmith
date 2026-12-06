@@ -37,8 +37,9 @@ jobs:
         # are lazy imports by design (see rag/embeddings.py); the unit
         # suite exercises the embedding layer through its documented stub
         # provider, so the heavy wheels are deliberately not installed
-        # here. DB-backed behavior is covered by the smoke stack and the
-        # drill workflows; this job proves the pure logic layers.
+        # here. API / ORM / ingest-task tests run on SQLite via
+        # config.settings_test; the `integration` job below re-runs the
+        # suite against a real pgvector Postgres with the real migrations.
         #
         # pytest-cov measures coverage; the fail-under gate lives in
         # pyproject.toml [tool.coverage.report] (currently 65%, with the
@@ -46,7 +47,7 @@ jobs:
         # as an artifact so a coverage trend can be inspected per-PR.
         run: |
           grep -vE '^(torch|sentence-transformers)==' app/requirements.txt > /tmp/reqs.txt
-          python -m pip install -r /tmp/reqs.txt pytest==8.3.3 pytest-cov==5.0.0
+          python -m pip install -r /tmp/reqs.txt pytest==8.3.3 pytest-cov==5.0.0 pytest-django==4.9.0
 
       - name: Run the unit suite with coverage
         # --cov reads [tool.coverage.run] and [tool.coverage.report] from

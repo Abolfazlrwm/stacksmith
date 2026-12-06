@@ -8,10 +8,21 @@ X-Docubot-Owner header contained.
 
 from __future__ import annotations
 
+import hashlib
 import os
-from pathlib import Path
+import posixpath
+from pathlib import Path, PurePosixPath
 
-from documents.storage import log_safe, owner_dir_name
+import pytest
+from documents.storage import (
+    StorageError,
+    delete_upload,
+    log_safe,
+    owner_dir_name,
+    read_upload,
+    upload_path,
+    write_upload,
+)
 
 TRAVERSAL_PAYLOADS = [
     "../../etc",
@@ -32,10 +43,12 @@ TRAVERSAL_PAYLOADS = [
 def test_owner_dir_name_cannot_escape_the_upload_root():
     for payload in TRAVERSAL_PAYLOADS:
         slug = owner_dir_name(payload)
-        resolved = Path(os.path.normpath(Path("/data/uploads") / slug))
-        assert str(resolved).startswith("/data/uploads/"), (payload, slug)
+        # The upload root is a Linux container path; model it with posix
+        # semantics so the assertion holds on any host OS.
+        resolved = posixpath.normpath(posixpath.join("/data/uploads", slug))
+        assert resolved.startswith("/data/uploads/"), (payload, slug)
         # no component may traverse upward or be absolute
-        assert ".." not in Path(slug).parts
+        assert ".." not in PurePosixPath(slug).parts
         assert not slug.startswith("/")
 
 
@@ -90,3 +103,70 @@ def test_log_safe_preserves_ordinary_tokens():
 def test_log_safe_truncates_and_handles_none():
     assert len(log_safe("x" * 500)) <= 200
     assert log_safe(None) == "<none>"
+
+
+# ---------------------------------------------------------------------------
+# upload volume helpers (write / read / delete)
+# ---------------------------------------------------------------------------
+
+DATA = b"hello docubot\n"
+SHA = hashlib.sha256(DATA).hexdigest()
+
+
+def test_write_then_read_roundtrip(upload_root):
+    path = write_upload("alice", SHA, DATA)
+    assert Path(path).parent == upload_root / "alice"
+    assert read_upload("alice", SHA) == DATA
+
+
+def test_write_leaves_no_temp_files(upload_root):
+    write_upload("alice", SHA, DATA)
+    assert sorted(p.name for p in (upload_root / "alice").iterdir()) == [SHA]
+
+
+def test_rewrite_same_upload_is_idempotent(upload_root):
+    write_upload("alice", SHA, DATA)
+    write_upload("alice", SHA, DATA)
+    assert read_upload("alice", SHA) == DATA
+
+
+def test_upload_path_rejects_non_digest_checksums(upload_root):
+    for bad in ("", None, "../../etc/passwd", "A" * 64, "0" * 63, SHA + "/x"):
+        assert upload_path("alice", bad) is None
+
+
+def test_upload_path_stays_under_root_for_hostile_owners(upload_root):
+    root = os.path.normpath(str(upload_root))
+    for payload in TRAVERSAL_PAYLOADS:
+        target = upload_path(payload, SHA)
+        assert target is not None
+        assert target.startswith(root + os.sep)
+
+
+def test_write_rejects_invalid_checksum(upload_root):
+    with pytest.raises(StorageError):
+        write_upload("alice", "not-a-digest", DATA)
+
+
+def test_write_failure_is_reported_as_storage_error(upload_root):
+    # A regular file where the owner directory should be makes makedirs fail,
+    # the same way a read-only or missing volume would.
+    (upload_root / "alice").write_bytes(b"in the way")
+    with pytest.raises(StorageError):
+        write_upload("alice", SHA, DATA)
+
+
+def test_read_missing_returns_none(upload_root):
+    assert read_upload("alice", SHA) is None
+
+
+def test_delete_removes_the_file(upload_root):
+    write_upload("alice", SHA, DATA)
+    assert delete_upload("alice", SHA) is True
+    assert read_upload("alice", SHA) is None
+    assert delete_upload("alice", SHA) is False  # already gone: not an error
+
+
+def test_owners_are_isolated_on_disk(upload_root):
+    write_upload("alice", SHA, DATA)
+    assert read_upload("bob", SHA) is None

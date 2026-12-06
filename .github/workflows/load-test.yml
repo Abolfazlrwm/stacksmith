@@ -109,8 +109,11 @@ jobs:
           DOCUBOT_EMBED_PROVIDER: stub
         run: |
           pip install --quiet httpx
+          # No `|| true`: if seeding fails the chat load test would run
+          # against an empty corpus and prove nothing (this masked the
+          # missing uploads volume until v1.4.0).
           python3 scripts/demo.py --host "$DOCUBOT_HOST" --owner loadtest \
-            "What is docubot?" || true
+            "What is docubot?"
 
       - name: Run k6 chat load test
         run: |

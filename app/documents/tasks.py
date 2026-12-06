@@ -135,40 +135,17 @@ def _read_raw_bytes(doc: Document) -> bytes | None:
     """Read the raw bytes for a document from the local upload volume.
 
     The path is built from the owner + checksum so it is stable across
-    restarts. Returns None if the file is missing (e.g. volume rotated).
+    restarts. Returns None if the file is missing (e.g. volume rotated) or
+    if the row's checksum is not a SHA-256 digest (a corrupted or legacy
+    row is skipped rather than opening a path we cannot prove is safe).
     """
-    import os
-    import re
+    from .storage import log_safe, read_upload, upload_path
 
-    from django.conf import settings
-
-    from .storage import owner_dir_name
-
-    upload_root = getattr(settings, "DOCUBOT_UPLOAD_ROOT", "/data/uploads")
-    root_norm = os.path.normpath(upload_root)
-    # The owner in a DB row originally came from a request header; projecting
-    # it through owner_dir_name() keeps the derived path charset-safe even
-    # for rows written before this hardening. Same guarantee for the
-    # checksum component: a row with a corrupted checksum (or one written
-    # by a legacy ingest) is skipped rather than opening a path we cannot
-    # prove is checksum-keyed.
-    if not re.fullmatch(r"[0-9a-f]{64}", doc.checksum or ""):
+    if upload_path(doc.owner, doc.checksum) is None:
         log.error(
             "refusing to read document %s: checksum %s is not a sha256 hex digest",
             doc.pk,
-            re.sub(r"[^A-Za-z0-9._-]", "_", str(doc.checksum or ""))[:64],
+            log_safe(str(doc.checksum or ""), limit=64),
         )
         return None
-    # Canonical traversal guard: normalize the candidate path, then verify
-    # it stays under the normalized upload root on the taken branch, so the
-    # open() below can only ever address the upload volume.
-    target = os.path.normpath(
-        os.path.join(root_norm, owner_dir_name(doc.owner), doc.checksum)
-    )
-    if not target.startswith(root_norm + os.sep):
-        log.error("refusing to read document %s: target escapes upload root", doc.pk)
-        return None
-    if not os.path.exists(target):
-        return None
-    with open(target, "rb") as fh:
-        return fh.read()
+    return read_upload(doc.owner, doc.checksum)

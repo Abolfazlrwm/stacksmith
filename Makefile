@@ -56,11 +56,10 @@ test: ## run the Django unit suite locally (matches CI's unit.yml)
 	TMPREQ=$$(mktemp); \
 	grep -vE '^(torch|sentence-transformers)==' app/requirements.txt > $$TMPREQ; \
 	$$VENV/bin/python -m pip install -q --disable-pip-version-check \
-		-r $$TMPREQ pytest==8.3.3 markdown 2>/dev/null; \
+		-r $$TMPREQ pytest==8.3.3 pytest-django==4.9.0 2>/dev/null; \
 	rm -f $$TMPREQ; \
 	echo "running pytest..."; \
-	DJANGO_SETTINGS_MODULE=config.settings \
-		$$VENV/bin/python -m pytest app/tests -v --tb=short $${PYTEST_ARGS:-}
+	$$VENV/bin/python -m pytest app/tests -v --tb=short $${PYTEST_ARGS:-}
 
 test-quick: ## run the unit suite but stop at the first failure
 	@$(MAKE) --no-print-directory test PYTEST_ARGS="-x -q"

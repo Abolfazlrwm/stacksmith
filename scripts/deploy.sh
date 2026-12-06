@@ -129,5 +129,13 @@ if [ "$ACTIVE" != "none" ]; then
   docker compose -f "$COMPOSE_FILE" stop "app-$ACTIVE"
 fi
 
+# 5. Roll the background workers onto the same image. The API enqueues
+# ingest tasks that the worker executes, so leaving the worker on the
+# previous release would run old ingest code against the new schema.
+# Recreated only after the canary passed, so a failed deploy leaves the
+# known-good worker untouched.
+echo "[deploy] refreshing worker and beat on the new image"
+docker compose -f "$COMPOSE_FILE" up -d --no-deps worker beat
+
 bash scripts/audit-log.sh "deploy" "active=$TARGET"
 echo "[deploy] done — app-$TARGET is live"

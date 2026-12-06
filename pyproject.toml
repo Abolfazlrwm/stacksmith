@@ -117,3 +117,9 @@ fail_under = 65
 [tool.pytest.ini_options]
 # Make `pytest app/tests` from the repo root work without a `cd app`.
 testpaths = ["app/tests"]
+pythonpath = ["app"]
+# pytest-django: production settings with SQLite + LocMemCache swapped in
+# (see app/config/settings_test.py). DOCUBOT_TEST_DB=postgres switches to
+# a real pgvector database with the real migrations.
+DJANGO_SETTINGS_MODULE = "config.settings_test"
+django_find_project = false

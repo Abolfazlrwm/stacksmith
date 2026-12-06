@@ -12,11 +12,8 @@ from __future__ import annotations
 
 import hashlib
 import logging
-import os
-import re
 from pathlib import Path, PurePath
 
-from django.conf import settings
 from django.http import HttpRequest
 from rest_framework import serializers, status
 from rest_framework.generics import ListCreateAPIView
@@ -24,7 +21,7 @@ from rest_framework.response import Response
 
 from .ingestion import validate_upload
 from .models import Document
-from .storage import log_safe, owner_dir_name
+from .storage import StorageError, log_safe, write_upload
 
 logger = logging.getLogger(__name__)
 
@@ -33,11 +30,6 @@ logger = logging.getLogger(__name__)
 # 10 MB filename string. The stored bytes are keyed by checksum, so the
 # filename only matters for display + extension allow-listing.
 MAX_FILENAME_LEN = 255
-
-# Upload bytes are stored under their SHA-256 hex digest; the strict
-# whitelist is both a correctness guard and a taint barrier so the
-# digest is provably the only file-name component derived from content.
-_SHA256_HEX = re.compile(r"[0-9a-f]{64}")
 
 
 class DocumentSerializer(serializers.ModelSerializer):
@@ -144,41 +136,20 @@ class DocumentListCreateView(ListCreateAPIView):
             )
 
         # The stored filename is the hex digest, never the client-supplied
-        # name; the whitelist guard pins the value to [0-9a-f]{64} so the
-        # path below is provably checksum-keyed (py/path-injection barrier).
-        if not _SHA256_HEX.fullmatch(checksum):
-            return Response(
-                {"detail": "checksum computation failed"},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            )
-
-        # Persist the raw bytes to the upload volume BEFORE creating the
-        # row, so the ingest task can read them. The candidate path is built
-        # from the header-derived owner (projected onto a safe charset by
-        # owner_dir_name()) and the content checksum, then normalized and
-        # proven to stay under the upload root: the startswith check on the
-        # normalized candidate is the canonical traversal guard, so on this
-        # branch the target is provably inside the upload volume.
-        upload_root = getattr(settings, "DOCUBOT_UPLOAD_ROOT", "/data/uploads")
-        root_norm = os.path.normpath(upload_root)
-        target = os.path.normpath(
-            os.path.join(root_norm, owner_dir_name(owner), checksum)
-        )
-        if not target.startswith(root_norm + os.sep):
-            logger.warning(
-                "upload %s for owner %s: target escapes upload root",
+        # name; storage.upload_path() pins it to [0-9a-f]{64} and proves the
+        # normalized path stays under the upload root (py/path-injection).
+        try:
+            write_upload(owner, checksum, data)
+        except StorageError:
+            logger.exception(
+                "upload %s for owner %s: upload volume is not writable",
                 log_safe(name),
                 log_safe(owner),
             )
             return Response(
-                {"detail": "invalid upload target"}, status=status.HTTP_400_BAD_REQUEST
+                {"detail": "document storage is unavailable; try again later"},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
-        os.makedirs(os.path.dirname(target), exist_ok=True)
-        # Write atomically: write to a tmp file, then rename.
-        tmp = target + ".tmp"
-        with open(tmp, "wb") as fh:
-            fh.write(data)
-        os.replace(tmp, target)
 
         doc = Document.objects.create(
             owner=owner,
