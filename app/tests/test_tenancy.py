@@ -83,7 +83,7 @@ def test_blank_header_lists_the_anonymous_tenant(api):
 
 
 @pytest.mark.django_db
-@pytest.mark.parametrize("path", ["/api/documents/"])
+@pytest.mark.parametrize("path", ["/api/documents/", "/api/conversations/", "/api/me/"])
 def test_overlong_owner_is_a_400_not_a_500(api, path):
     resp = api.get(path, HTTP_X_DOCUBOT_OWNER="x" * 500)
     assert resp.status_code == 400

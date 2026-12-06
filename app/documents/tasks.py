@@ -158,28 +158,33 @@ def ingest_document(self, document_id: int) -> None:
 
     except PermanentIngestError as exc:
         log.warning("ingest_document: %s failed permanently: %s", document_id, exc)
-        _record_failure(document_id, Document.Status.FAILED, str(exc))
+        _record_failure(document_id, str(exc), retrying=False)
         raise
     except Exception as exc:
         log.exception("ingest_document: %s failed", document_id)
         if self.request.retries < MAX_RETRIES:
             _record_failure(
                 document_id,
-                Document.Status.PENDING,
                 f"temporary error ({type(exc).__name__}); retrying automatically",
+                retrying=True,
             )
         else:
             _record_failure(
                 document_id,
-                Document.Status.FAILED,
                 f"ingestion failed after {MAX_RETRIES + 1} attempts "
                 f"({type(exc).__name__}); see the worker log, then reindex",
+                retrying=False,
             )
         raise
 
 
-def _record_failure(document_id: int, new_status: str, message: str) -> None:
-    """Record a failed attempt without ever demoting a READY document."""
+def _record_failure(document_id: int, message: str, *, retrying: bool) -> None:
+    """Record a failed attempt without ever demoting a READY document.
+
+    A document with a retry scheduled goes back to `pending`; otherwise it
+    is `failed` until someone reindexes it.
+    """
+    new_status = Document.Status.PENDING if retrying else Document.Status.FAILED
     Document.objects.filter(id=document_id).exclude(
         status=Document.Status.READY
     ).update(status=new_status, error=message[:2000], updated_at=timezone.now())

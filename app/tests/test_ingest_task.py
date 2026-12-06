@@ -74,9 +74,12 @@ def test_missing_document_is_a_no_op(upload_root):
 def test_missing_bytes_fail_permanently_without_retry(upload_root, monkeypatch):
     calls = []
     real = tasks._read_raw_bytes
-    monkeypatch.setattr(
-        tasks, "_read_raw_bytes", lambda d: calls.append(d.id) or real(d)
-    )
+
+    def counting_read(doc):
+        calls.append(doc.id)
+        return real(doc)
+
+    monkeypatch.setattr(tasks, "_read_raw_bytes", counting_read)
     doc = _doc()
     assert isinstance(_ingest(doc.id), tasks.PermanentIngestError)
     doc.refresh_from_db()
@@ -243,7 +246,7 @@ def test_document_deleted_during_ingestion(upload_root, monkeypatch):
 
 def test_failure_never_demotes_a_ready_document():
     doc = _doc(status=Document.Status.READY)
-    tasks._record_failure(doc.id, Document.Status.FAILED, "late failure")
+    tasks._record_failure(doc.id, "late failure", retrying=False)
     doc.refresh_from_db()
     assert doc.status == Document.Status.READY
     assert doc.error == ""

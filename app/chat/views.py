@@ -19,19 +19,29 @@ from __future__ import annotations
 import logging
 import re
 
-from config.tenancy import owner_from_request
+from config.tenancy import ANONYMOUS_OWNER, owner_from_request
+from django.conf import settings
 from django.db import transaction
+from django.db.models import Count, Prefetch
 from django.http import HttpRequest
 from django.utils import timezone
 from rag.retrieval import retrieve
 from rest_framework import status
+from rest_framework.exceptions import ParseError
+from rest_framework.generics import ListAPIView, RetrieveDestroyAPIView
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from .llm import MAX_HISTORY_MESSAGES, HistoryTurn, LLMUnavailable
+from .llm import MAX_HISTORY_MESSAGES, HistoryTurn, LLMUnavailable, get_model
 from .llm import answer as llm_answer
+from .llm import get_provider as get_llm_provider
 from .models import Conversation, Message
-from .serializers import ChatRequestSerializer, ChatResponseSerializer
+from .serializers import (
+    ChatRequestSerializer,
+    ChatResponseSerializer,
+    ConversationDetailSerializer,
+    ConversationSerializer,
+)
 
 log = logging.getLogger(__name__)
 
@@ -131,6 +141,84 @@ class ChatView(APIView):
         }
         return Response(
             ChatResponseSerializer(resp_data).data, status=status.HTTP_200_OK
+        )
+
+
+class ConversationListView(ListAPIView):
+    """GET /api/conversations/[?limit=N] — this owner's threads, newest first."""
+
+    serializer_class = ConversationSerializer
+    DEFAULT_LIMIT = 50
+    MAX_LIMIT = 200
+
+    def get_queryset(self):
+        raw = self.request.query_params.get("limit", str(self.DEFAULT_LIMIT))
+        try:
+            limit = int(raw)
+        except ValueError:
+            raise ParseError("limit must be an integer") from None
+        if not 1 <= limit <= self.MAX_LIMIT:
+            raise ParseError(f"limit must be between 1 and {self.MAX_LIMIT}")
+        return (
+            Conversation.objects.filter(owner=owner_from_request(self.request))
+            .annotate(message_count=Count("messages"))
+            .order_by("-updated_at", "-id")[:limit]
+        )
+
+
+class ConversationDetailView(RetrieveDestroyAPIView):
+    """GET / DELETE /api/conversations/<id>/ — one thread with its messages."""
+
+    serializer_class = ConversationDetailSerializer
+
+    def get_queryset(self):
+        return (
+            Conversation.objects.filter(owner=owner_from_request(self.request))
+            .annotate(message_count=Count("messages"))
+            .prefetch_related(
+                Prefetch(
+                    "messages", queryset=Message.objects.order_by("created_at", "id")
+                )
+            )
+        )
+
+    def get_serializer_class(self):
+        if self.request.method == "DELETE":
+            return ConversationSerializer
+        return super().get_serializer_class()
+
+
+# Providers that keep data on the host. Anything else sends the question and
+# retrieved excerpts (LLM) or document text (embeddings) to a third party.
+_LOCAL_LLM_PROVIDERS = {"ollama", "stub"}
+_LOCAL_EMBED_PROVIDERS = {"local", "stub"}
+
+
+class MeView(APIView):
+    """GET /api/me/ — who the app thinks you are, and where your data goes.
+
+    The UI shows the effective owner (the proxy's identity wins over any
+    client-side value) and an honest data-boundary notice when a remote LLM
+    or embedding provider is configured. No secrets or URLs are exposed.
+    """
+
+    def get(self, request: HttpRequest) -> Response:
+        from rag.embeddings import get_provider as get_embed_provider
+
+        owner = owner_from_request(request)
+        llm_provider = get_llm_provider()
+        embed_provider = get_embed_provider()
+        return Response(
+            {
+                "owner": owner,
+                "anonymous": owner == ANONYMOUS_OWNER,
+                "llm_provider": llm_provider,
+                "llm_model": get_model(),
+                "remote_llm": llm_provider not in _LOCAL_LLM_PROVIDERS,
+                "embed_provider": embed_provider,
+                "remote_embeddings": embed_provider not in _LOCAL_EMBED_PROVIDERS,
+                "max_upload_bytes": settings.DOCUBOT_MAX_UPLOAD_BYTES,
+            }
         )
 
 

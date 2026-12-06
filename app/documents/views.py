@@ -1,11 +1,16 @@
-"""Document upload API.
+"""Document API.
 
-POST /api/documents/ with a multipart file upload -> creates a Document
-(in status=pending), writes the raw bytes to the upload volume, and the
-post_save signal enqueues the ingest task.
+POST   /api/documents/               multipart upload -> Document (pending);
+                                      the raw bytes go to the upload volume
+                                      and the post_save signal enqueues the
+                                      ingest task on commit.
+GET    /api/documents/[?status=...]  this owner's documents, newest first.
+GET    /api/documents/<id>/          one document.
+DELETE /api/documents/<id>/          remove the document, its chunks and
+                                      its stored file.
+POST   /api/documents/<id>/reindex/  re-run ingestion (e.g. after a failure).
 
-GET /api/documents/ -> list this owner's documents with their ingestion
-status, so the UI can show a progress indicator.
+Every query is scoped to the requesting owner; another owner's id is a 404.
 """
 
 from __future__ import annotations
@@ -18,13 +23,18 @@ from config.tenancy import owner_from_request
 from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.http import HttpRequest
+from django.utils import timezone
 from rest_framework import serializers, status
-from rest_framework.generics import ListCreateAPIView
+from rest_framework.exceptions import ParseError
+from rest_framework.generics import ListCreateAPIView, RetrieveDestroyAPIView
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from .ingestion import validate_upload
 from .models import Document
-from .storage import StorageError, log_safe, write_upload
+from .signals import enqueue_ingestion
+from .storage import StorageError, delete_upload, log_safe, write_upload
+from .tasks import stale_after
 
 logger = logging.getLogger(__name__)
 
@@ -79,7 +89,15 @@ class DocumentListCreateView(ListCreateAPIView):
 
     def get_queryset(self):
         owner = owner_from_request(self.request)
-        return self.queryset.filter(owner=owner)
+        qs = self.queryset.filter(owner=owner)
+        wanted = self.request.query_params.get("status")
+        if wanted:
+            if wanted not in Document.Status.values:
+                raise ParseError(
+                    f"status must be one of {', '.join(Document.Status.values)}"
+                )
+            qs = qs.filter(status=wanted)
+        return qs
 
     def create(self, request: HttpRequest, *args, **kwargs):
         owner = owner_from_request(request)
@@ -190,3 +208,61 @@ class DocumentListCreateView(ListCreateAPIView):
             DocumentSerializer(doc).data,
             status=status.HTTP_201_CREATED,
         )
+
+
+class DocumentDetailView(RetrieveDestroyAPIView):
+    """GET / DELETE /api/documents/<id>/ — owner-scoped."""
+
+    serializer_class = DocumentSerializer
+
+    def get_queryset(self):
+        return Document.objects.defer("raw_text").filter(
+            owner=owner_from_request(self.request)
+        )
+
+    def perform_destroy(self, instance: Document) -> None:
+        owner, checksum, doc_id = instance.owner, instance.checksum, instance.id
+        instance.delete()  # chunks cascade
+        try:
+            delete_upload(owner, checksum)
+        except OSError:
+            # The row (the user-visible source of truth) is already gone;
+            # an orphaned file is an operator clean-up item, not a failure.
+            logger.exception("document %s deleted but its file was not removed", doc_id)
+
+
+class DocumentReindexView(APIView):
+    """POST /api/documents/<id>/reindex/ — queue ingestion again.
+
+    Use it to retry a failed document, to rebuild chunks after a chunking or
+    embedding change, or to recover a document stuck in `pending` after a
+    broker outage. A document another worker is actively ingesting is a 409.
+    """
+
+    def post(self, request: HttpRequest, pk: int) -> Response:
+        owner = owner_from_request(request)
+        with transaction.atomic():
+            doc = (
+                Document.objects.select_for_update()
+                .defer("raw_text")
+                .filter(pk=pk, owner=owner)
+                .first()
+            )
+            if doc is None:
+                return Response(
+                    {"detail": "document not found"}, status=status.HTTP_404_NOT_FOUND
+                )
+            if (
+                doc.status == Document.Status.INGESTING
+                and doc.updated_at > timezone.now() - stale_after()
+            ):
+                return Response(
+                    {"detail": "document is being ingested right now"},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            doc.status = Document.Status.PENDING
+            doc.error = ""
+            doc.save(update_fields=["status", "error", "updated_at"])
+            doc_id = doc.id
+            transaction.on_commit(lambda: enqueue_ingestion(doc_id))
+        return Response(DocumentSerializer(doc).data, status=status.HTTP_202_ACCEPTED)
