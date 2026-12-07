@@ -100,6 +100,9 @@ real database.
   and a working phone layout.
 - The `stub` embedder is now a deterministic lexical (feature-hashed)
   model, so CI and `make demo` exercise real retrieval and citations.
+- `scripts/dev_preview.py` (`make preview`): the real app on SQLite with
+  the stub providers and the demo corpus, no Docker; `--check` runs the
+  end-to-end product flow and gates the unit CI job.
 
 ### Changed
 
@@ -108,6 +111,11 @@ real database.
   `raw_text`.
 - `/api/` writes from a browser on another origin need that origin in
   `DOCUBOT_CORS_ORIGINS`.
+- Dependencies: redis 8.2.0, PyMuPDF 2.2, markdown 3.11.4, openai 3.60.0,
+  anthropic 2.14.0, httpx 0.29.0 (supersedes Dependabot #79).
+- Docs: fixed the markdownlint errors that kept that workflow red on
+  `main`; README, SECURITY, CONTRIBUTING, DEVELOPMENT and the known
+  limitations describe the 1.4 behaviour.
 
 ### Tests and CI
 
