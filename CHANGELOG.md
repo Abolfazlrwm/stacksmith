@@ -6,21 +6,120 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.4.0] — 2026-12-06
+
+The product-correctness release. The core workflow was broken in the
+production stack (every upload returned HTTP 500), a blank owner header
+could search every tenant's documents, and the API had no protection
+against cross-site writes once Basic Auth was enabled. This release fixes
+those, finishes the missing product surface (document lifecycle,
+conversation history, multi-turn chat), rebuilds the chat UI around it,
+and adds a pgvector integration job so retrieval is tested against the
+real database.
+
+### Fixed
+
+- **Uploads failed with HTTP 500 in the production stack.** The non-root
+  image never created `/data/uploads` (`PermissionError`) and no volume was
+  shared between the API colors and the ingest worker. A named volume
+  `stacksmith_uploads` is now mounted in `app-blue`, `app-green` and
+  `worker`, created with the right owner in the image; storage failures
+  return 503 instead of 500. CI hid this because the k6 seed step ended in
+  `|| true`; it is now strict and also requires a cited answer
+  (ADR-0039).
+- `worker` and `beat` run the same `APP_IMAGE` as the API and are
+  refreshed by `scripts/deploy.sh` after the canary passes (they used to
+  keep running the previous release's ingest code).
+- Chat validates `conversation_id` ownership **before** retrieval and the
+  billed LLM call; LLM failures are a JSON 502 and retrieval failures a
+  503 instead of an HTML 500. Providers get an explicit timeout
+  (`DOCUBOT_LLM_TIMEOUT`, 45 s) below gunicorn's 60 s worker timeout
+  (Ollama used to wait 120 s). `Conversation.updated_at` is bumped on
+  every turn.
+- Ingest task: permanent failures (missing bytes, checksum mismatch,
+  unreadable file, wrong embedding dimension) are not retried; a document
+  waiting for a retry stays `pending`; users see fixed, safe error
+  messages while details stay in the worker log; a concurrent second run
+  no longer deletes the first run's chunks; a late failure can never
+  demote a `ready` document; a document deleted mid-ingest is a no-op.
+- Concurrent uploads of the same file return the existing document
+  instead of an `IntegrityError` 500; temp files are unique per write.
+- The enqueue happens on transaction commit, and a broker outage no
+  longer turns a stored upload into a 500 (the document stays `pending`
+  and can be reindexed).
+- `fitz` (deprecated PyMuPDF alias) replaced with `pymupdf`.
+- `test_storage.py` no longer assumes POSIX paths on the host OS.
+
 ### Security
 
-- Clarify that remote LLM providers receive retrieved document excerpts and conversation context; local inference is required for a fully on-host data path.
+- **Cross-tenant retrieval.** A blank `X-Docubot-Owner` became the owner
+  `""`, and `retrieve(owner="")` skipped the owner filter. Owner
+  resolution now lives in `config/tenancy.py`: blank means `anonymous`,
+  over-long or control-character values are a 400 (they used to be a
+  Postgres `DataError` 500), and `retrieve()` refuses a blank owner.
+- **Cross-site writes.** `CrossOriginWriteMiddleware` rejects
+  POST/PUT/PATCH/DELETE under `/api/` that a browser marks as cross-site
+  (`Sec-Fetch-Site` / `Origin`), closing CSRF once nginx Basic Auth gives
+  browsers ambient credentials. Non-browser clients are unaffected
+  (ADR-0040).
+- Rate-limit keys use the normalized, hashed owner (no control characters
+  or unbounded header values in Redis keys).
+- The chat UI no longer loads Google Fonts, so visitors' IPs are not sent
+  to a third party.
+- App-level upload ceiling (`DOCUBOT_MAX_UPLOAD_BYTES`, 413), not only
+  nginx's.
+- Clarify that remote LLM providers receive retrieved document excerpts and
+  conversation context; local inference is required for a fully on-host data
+  path.
 - Terraform no longer opens Grafana's internal port 3000 to the public
   internet; Grafana is bound to host loopback only, with no public interface
   binding or public firewall rule. Security policy and architecture docs now describe that boundary.
-- Update the supported security-fix line to the current 1.3.x release.
+- The supported security-fix line is now 1.4.x (see `SECURITY.md`).
 
-### CI
+### Added
 
-- Correct stale unit-workflow comments to match the configured 65% coverage gate.
+- `GET/DELETE /api/documents/<id>/`, `POST /api/documents/<id>/reindex/`
+  (retries failed, stuck or stale documents; falls back to the stored text
+  when the raw file is gone) and `?status=` filtering.
+- `GET /api/conversations/`, `GET/DELETE /api/conversations/<id>/` with
+  ordered messages and citations in a constant number of queries, backed
+  by a new `(owner, -updated_at)` index (migration `chat/0002`,
+  reversible).
+- `GET /api/me/`: effective owner and whether LLM / embeddings leave the
+  host.
+- Multi-turn chat: the last six turns are sent to the model and the
+  previous question is added to the retrieval query for follow-ups.
+- pgvector iterative index scans in retrieval, so a tenant is not starved
+  of results by other tenants' closer chunks in the shared HNSW index.
+- `DOCUBOT_RETRIEVAL_MIN_SCORE`, `DOCUBOT_LLM_TIMEOUT`,
+  `DOCUBOT_INGEST_STALE_SECONDS`, `DOCUBOT_MAX_UPLOAD_BYTES`.
+- **Chat UI rebuilt**: conversation history with deep links (`#c=<id>`),
+  document delete / reindex with failure reasons, multi-file upload,
+  smart status polling, clickable citation markers, a data-boundary
+  banner for remote providers, keyboard shortcuts, accessible labels,
+  and a working phone layout.
+- The `stub` embedder is now a deterministic lexical (feature-hashed)
+  model, so CI and `make demo` exercise real retrieval and citations.
 
-### Docs
+### Changed
 
-- Align the contributor guide's unit-test count with the current 127-test CI run.
+- `retrieve()` takes a required keyword `owner` and no longer loads each
+  hit's `Document.raw_text` or embedding; the documents list defers
+  `raw_text`.
+- `/api/` writes from a browser on another origin need that origin in
+  `DOCUBOT_CORS_ORIGINS`.
+
+### Tests and CI
+
+- pytest-django harness (`config/settings_test.py`): API, ORM and task
+  tests run on SQLite everywhere; the new `integration` job runs the whole
+  suite on `pgvector/pgvector:pg17` with the real migrations and a
+  `makemigrations --check` gate.
+- Suite: 127 → 249 tests; coverage 70% → 88% (`documents/tasks.py`
+  0% → 96%).
+- `test_openapi_contract.py` fails on any drift between the URLconf,
+  serializers and `docs/api/product-openapi.json`.
+- Unit-workflow comments match the configured 65% coverage gate.
 
 ## [1.3.2] — 2026-12-03
 
