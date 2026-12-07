@@ -59,7 +59,7 @@ age-keygen -o age.key        # private key — chmod 600, never commit
 | Variable | Default | Notes |
 |---|---|---|
 | `GUNICORN_WORKERS` | `3` | Tune to `2 × cores + 1` for a larger host. |
-| `GUNICORN_TIMEOUT` | `60` | Matches nginx `proxy_read_timeout`. |
+| `GUNICORN_TIMEOUT` | `60` | Matches nginx `proxy_read_timeout`. Keep above `DOCUBOT_LLM_TIMEOUT`. |
 
 ## Nginx
 
@@ -94,7 +94,11 @@ lower the real ceiling). An API rate-limit zone (`30 r/s per IP, burst
 
 | Variable | Default | Notes |
 |---|---|---|
-| `DOCUBOT_UPLOAD_ROOT` | `/data/uploads` | Volume mounted into API + worker. |
+| `DOCUBOT_UPLOAD_ROOT` | `/data/uploads` | Named volume `stacksmith_uploads`, mounted into the API colors and the worker (ADR-0039). |
+| `DOCUBOT_MAX_UPLOAD_BYTES` | `52428800` (50 MB) | App-level upload ceiling (413 above it). Keep equal to nginx `client_max_body_size`. |
+| `DOCUBOT_RETRIEVAL_MIN_SCORE` | `0.20` | Cosine-similarity floor for citing a chunk. Tuned for all-MiniLM-L6-v2; use about `0.05` with the `stub` embedder. |
+| `DOCUBOT_INGEST_STALE_SECONDS` | `900` | An `ingesting` document older than this is presumed abandoned (dead worker) and may be re-ingested or reindexed. |
+| `DOCUBOT_LLM_TIMEOUT` | `45` | Seconds per provider request. Must stay below `GUNICORN_TIMEOUT`, or gunicorn kills the worker mid-request. |
 | `DOCUBOT_RATELIMIT_RATE` | `60/m` | Per-owner limit on `/api/chat/` (ADR-0038). `0/m` disables. |
 | `DOCUBOT_EMBED_PROVIDER` | `local` | `local` (sentence-transformers, no egress) · `openai` (1536-dim, needs migration) · `stub` (tests only). |
 | `DOCUBOT_LLM_PROVIDER` | `openai` | `openai` · `anthropic` · `ollama` (local, no egress) · `stub` (tests). |
@@ -104,7 +108,7 @@ lower the real ceiling). An API rate-limit zone (`30 r/s per IP, burst
 | `DOCUBOT_OLLAMA_URL` | `http://ollama:11434` | Only used when `DOCUBOT_LLM_PROVIDER=ollama`. |
 | `OPENAI_API_KEY` | — | Required when provider is `openai`. |
 | `ANTHROPIC_API_KEY` | — | Required when provider is `anthropic`. |
-| `DOCUBOT_CORS_ORIGINS` | `http://localhost:5173` | Comma-separated. The `/app/` UI is same-origin in prod. |
+| `DOCUBOT_CORS_ORIGINS` | `http://localhost:5173` | Comma-separated. The `/app/` UI is same-origin in prod. Also the allow-list for cross-site writes to `/api/` (ADR-0040): a UI served from another origin must be listed here. |
 
 ## Container image
 

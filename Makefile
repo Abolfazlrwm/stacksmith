@@ -4,7 +4,7 @@
 PROD := docker compose -f docker-compose.prod.yml
 STUB := docker compose -f tests/smoke/docker-compose.yml
 
-.PHONY: help up down logs ps deploy rollback backup restore doctor lint test test-quick smoke smoke-stub demo
+.PHONY: help up down logs ps deploy rollback backup restore doctor lint test test-quick smoke smoke-stub demo preview preview-check
 
 help: ## list available targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}'
@@ -56,11 +56,10 @@ test: ## run the Django unit suite locally (matches CI's unit.yml)
 	TMPREQ=$$(mktemp); \
 	grep -vE '^(torch|sentence-transformers)==' app/requirements.txt > $$TMPREQ; \
 	$$VENV/bin/python -m pip install -q --disable-pip-version-check \
-		-r $$TMPREQ pytest==8.3.3 markdown 2>/dev/null; \
+		-r $$TMPREQ pytest==8.3.3 pytest-django==4.9.0 2>/dev/null; \
 	rm -f $$TMPREQ; \
 	echo "running pytest..."; \
-	DJANGO_SETTINGS_MODULE=config.settings \
-		$$VENV/bin/python -m pytest app/tests -v --tb=short $${PYTEST_ARGS:-}
+	$$VENV/bin/python -m pytest app/tests -v --tb=short $${PYTEST_ARGS:-}
 
 test-quick: ## run the unit suite but stop at the first failure
 	@$(MAKE) --no-print-directory test PYTEST_ARGS="-x -q"
@@ -75,6 +74,12 @@ smoke-stub: ## quick stub stack smoke
 	$(STUB) up -d --wait
 	@curl -fsS http://127.0.0.1:8080/health && echo ""
 	$(STUB) down --remove-orphans
+
+preview: ## run the app locally on SQLite with stub providers (no Docker) at :8765
+	@$${VENV:-$$HOME/.venv}/bin/python scripts/dev_preview.py
+
+preview-check: ## end-to-end product check (upload, ingest, chat, cite) with no services
+	@$${VENV:-$$HOME/.venv}/bin/python scripts/dev_preview.py --check
 
 demo: ## ingest the sample corpus and run a query through the chat API
 	@python3 scripts/demo.py

@@ -54,8 +54,8 @@ def test_extract_markdown_keeps_code_block_content():
 
 
 def test_extract_pdf_roundtrip():
-    fitz = pytest.importorskip("fitz")
-    doc = fitz.open()
+    pymupdf = pytest.importorskip("pymupdf")
+    doc = pymupdf.open()
     page = doc.new_page()
     page.insert_text((72, 100), "docubot pdf extraction test")
     data = doc.tobytes()

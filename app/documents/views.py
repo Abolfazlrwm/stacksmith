@@ -1,30 +1,40 @@
-"""Document upload API.
+"""Document API.
 
-POST /api/documents/ with a multipart file upload -> creates a Document
-(in status=pending), writes the raw bytes to the upload volume, and the
-post_save signal enqueues the ingest task.
+POST   /api/documents/               multipart upload -> Document (pending);
+                                      the raw bytes go to the upload volume
+                                      and the post_save signal enqueues the
+                                      ingest task on commit.
+GET    /api/documents/[?status=...]  this owner's documents, newest first.
+GET    /api/documents/<id>/          one document.
+DELETE /api/documents/<id>/          remove the document, its chunks and
+                                      its stored file.
+POST   /api/documents/<id>/reindex/  re-run ingestion (e.g. after a failure).
 
-GET /api/documents/ -> list this owner's documents with their ingestion
-status, so the UI can show a progress indicator.
+Every query is scoped to the requesting owner; another owner's id is a 404.
 """
 
 from __future__ import annotations
 
 import hashlib
 import logging
-import os
-import re
 from pathlib import Path, PurePath
 
+from config.tenancy import owner_from_request
 from django.conf import settings
+from django.db import IntegrityError, transaction
 from django.http import HttpRequest
+from django.utils import timezone
 from rest_framework import serializers, status
-from rest_framework.generics import ListCreateAPIView
+from rest_framework.exceptions import ParseError
+from rest_framework.generics import ListCreateAPIView, RetrieveDestroyAPIView
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from .ingestion import validate_upload
 from .models import Document
-from .storage import log_safe, owner_dir_name
+from .signals import enqueue_ingestion
+from .storage import StorageError, delete_upload, log_safe, write_upload
+from .tasks import stale_after
 
 logger = logging.getLogger(__name__)
 
@@ -33,11 +43,6 @@ logger = logging.getLogger(__name__)
 # 10 MB filename string. The stored bytes are keyed by checksum, so the
 # filename only matters for display + extension allow-listing.
 MAX_FILENAME_LEN = 255
-
-# Upload bytes are stored under their SHA-256 hex digest; the strict
-# whitelist is both a correctness guard and a taint barrier so the
-# digest is provably the only file-name component derived from content.
-_SHA256_HEX = re.compile(r"[0-9a-f]{64}")
 
 
 class DocumentSerializer(serializers.ModelSerializer):
@@ -78,14 +83,24 @@ class DocumentListCreateView(ListCreateAPIView):
     """GET /api/documents/ — list; POST /api/documents/ — upload."""
 
     serializer_class = DocumentSerializer
-    queryset = Document.objects.all()
+    # raw_text holds the whole extracted file and is never serialized;
+    # deferring it keeps the list query from reading megabytes per row.
+    queryset = Document.objects.defer("raw_text")
 
     def get_queryset(self):
-        owner = _owner(self.request)
-        return self.queryset.filter(owner=owner)
+        owner = owner_from_request(self.request)
+        qs = self.queryset.filter(owner=owner)
+        wanted = self.request.query_params.get("status")
+        if wanted:
+            if wanted not in Document.Status.values:
+                raise ParseError(
+                    f"status must be one of {', '.join(Document.Status.values)}"
+                )
+            qs = qs.filter(status=wanted)
+        return qs
 
     def create(self, request: HttpRequest, *args, **kwargs):
-        owner = _owner(request)
+        owner = owner_from_request(request)
         ser = DocumentCreateSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
         upload = ser.validated_data["file"]
@@ -107,8 +122,16 @@ class DocumentListCreateView(ListCreateAPIView):
             )
         title = ser.validated_data.get("title") or Path(name).stem
 
+        # The app enforces its own ceiling instead of relying on nginx alone
+        # (direct :8000 access in dev, or a proxy with a larger body limit).
+        max_bytes = settings.DOCUBOT_MAX_UPLOAD_BYTES
+        if upload.size is not None and upload.size > max_bytes:
+            return Response(
+                {"detail": f"file is larger than the {max_bytes} byte limit"},
+                status=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            )
+
         # Read fully into memory — these are text documents, not videos.
-        # A 50 MB cap is enforced at the web server; here we just hash+store.
         data = upload.read()
         checksum = hashlib.sha256(data).hexdigest()
 
@@ -144,58 +167,102 @@ class DocumentListCreateView(ListCreateAPIView):
             )
 
         # The stored filename is the hex digest, never the client-supplied
-        # name; the whitelist guard pins the value to [0-9a-f]{64} so the
-        # path below is provably checksum-keyed (py/path-injection barrier).
-        if not _SHA256_HEX.fullmatch(checksum):
-            return Response(
-                {"detail": "checksum computation failed"},
-                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            )
-
-        # Persist the raw bytes to the upload volume BEFORE creating the
-        # row, so the ingest task can read them. The candidate path is built
-        # from the header-derived owner (projected onto a safe charset by
-        # owner_dir_name()) and the content checksum, then normalized and
-        # proven to stay under the upload root: the startswith check on the
-        # normalized candidate is the canonical traversal guard, so on this
-        # branch the target is provably inside the upload volume.
-        upload_root = getattr(settings, "DOCUBOT_UPLOAD_ROOT", "/data/uploads")
-        root_norm = os.path.normpath(upload_root)
-        target = os.path.normpath(
-            os.path.join(root_norm, owner_dir_name(owner), checksum)
-        )
-        if not target.startswith(root_norm + os.sep):
-            logger.warning(
-                "upload %s for owner %s: target escapes upload root",
+        # name; storage.upload_path() pins it to [0-9a-f]{64} and proves the
+        # normalized path stays under the upload root (py/path-injection).
+        try:
+            write_upload(owner, checksum, data)
+        except StorageError:
+            logger.exception(
+                "upload %s for owner %s: upload volume is not writable",
                 log_safe(name),
                 log_safe(owner),
             )
             return Response(
-                {"detail": "invalid upload target"}, status=status.HTTP_400_BAD_REQUEST
+                {"detail": "document storage is unavailable; try again later"},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
-        os.makedirs(os.path.dirname(target), exist_ok=True)
-        # Write atomically: write to a tmp file, then rename.
-        tmp = target + ".tmp"
-        with open(tmp, "wb") as fh:
-            fh.write(data)
-        os.replace(tmp, target)
 
-        doc = Document.objects.create(
-            owner=owner,
-            title=title,
-            kind=kind,
-            source=name,
-            checksum=checksum,
-            byte_size=len(data),
-            status=Document.Status.PENDING,
-        )
-        # The post_save signal enqueues the ingest task; we just return.
+        try:
+            with transaction.atomic():
+                doc = Document.objects.create(
+                    owner=owner,
+                    title=title,
+                    kind=kind,
+                    source=name,
+                    checksum=checksum,
+                    byte_size=len(data),
+                    status=Document.Status.PENDING,
+                )
+        except IntegrityError:
+            # Two concurrent uploads of the same file both passed the dedup
+            # check above; uniq_owner_checksum let exactly one insert win.
+            # The loser returns the winner's row, same as a sequential dup.
+            existing = Document.objects.filter(owner=owner, checksum=checksum).first()
+            if existing is None:
+                raise
+            return Response(
+                DocumentSerializer(existing).data, status=status.HTTP_200_OK
+            )
+        # The post_save signal enqueues the ingest task on commit.
         return Response(
             DocumentSerializer(doc).data,
             status=status.HTTP_201_CREATED,
         )
 
 
-def _owner(request: HttpRequest) -> str:
-    """Resolve owner from X-Docubot-Owner header (set by the reverse proxy)."""
-    return request.headers.get("X-Docubot-Owner", "anonymous")
+class DocumentDetailView(RetrieveDestroyAPIView):
+    """GET / DELETE /api/documents/<id>/ — owner-scoped."""
+
+    serializer_class = DocumentSerializer
+
+    def get_queryset(self):
+        return Document.objects.defer("raw_text").filter(
+            owner=owner_from_request(self.request)
+        )
+
+    def perform_destroy(self, instance: Document) -> None:
+        owner, checksum, doc_id = instance.owner, instance.checksum, instance.id
+        instance.delete()  # chunks cascade
+        try:
+            delete_upload(owner, checksum)
+        except OSError:
+            # The row (the user-visible source of truth) is already gone;
+            # an orphaned file is an operator clean-up item, not a failure.
+            logger.exception("document %s deleted but its file was not removed", doc_id)
+
+
+class DocumentReindexView(APIView):
+    """POST /api/documents/<id>/reindex/ — queue ingestion again.
+
+    Use it to retry a failed document, to rebuild chunks after a chunking or
+    embedding change, or to recover a document stuck in `pending` after a
+    broker outage. A document another worker is actively ingesting is a 409.
+    """
+
+    def post(self, request: HttpRequest, pk: int) -> Response:
+        owner = owner_from_request(request)
+        with transaction.atomic():
+            doc = (
+                Document.objects.select_for_update()
+                .defer("raw_text")
+                .filter(pk=pk, owner=owner)
+                .first()
+            )
+            if doc is None:
+                return Response(
+                    {"detail": "document not found"}, status=status.HTTP_404_NOT_FOUND
+                )
+            if (
+                doc.status == Document.Status.INGESTING
+                and doc.updated_at > timezone.now() - stale_after()
+            ):
+                return Response(
+                    {"detail": "document is being ingested right now"},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            doc.status = Document.Status.PENDING
+            doc.error = ""
+            doc.save(update_fields=["status", "error", "updated_at"])
+            doc_id = doc.id
+            transaction.on_commit(lambda: enqueue_ingestion(doc_id))
+        return Response(DocumentSerializer(doc).data, status=status.HTTP_202_ACCEPTED)

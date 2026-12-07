@@ -9,18 +9,34 @@ developer workflow: tests, lint, ADRs, and the app code under `app/`.
 
 ```text
 app/                     # the docubot Django project
-  config/                # settings, urls, ratelimit middleware
+  config/                # settings, urls, tenancy, origin + ratelimit middleware
   chat/                  # chat API + LLM adapters
   documents/             # upload, ingestion, storage, tasks
   rag/                   # retrieval over pgvector
   health/                # /health/live + /health/ready
   templates/             # chat.html (product UI), demo.html (showcase)
-  tests/                 # pytest unit suite (127 tests, no DB)
+  tests/                 # pytest suite (255 tests; SQLite locally, pgvector in CI)
 docs/                    # architecture, runbooks, ADRs, this file
-scripts/                 # check-env, rotate-secrets, stacksmith-health
+scripts/                 # dev_preview, check-env, rotate-secrets, stacksmith-health
 tests/load/              # k6 load scripts
-.github/workflows/       # 35 CI workflows
+.github/workflows/       # 36 CI workflows
 ```
+
+## Ten-second preview (no Docker)
+
+```bash
+python -m venv .venv && . .venv/bin/activate
+grep -vE '^(torch|sentence-transformers)==|^--extra-index-url' app/requirements.txt \
+  | pip install -r /dev/stdin pytest==8.3.3 pytest-django==4.9.0
+python scripts/dev_preview.py          # http://127.0.0.1:8765/app/
+python scripts/dev_preview.py --check  # end-to-end product check, exits non-zero on failure
+```
+
+The real app on a SQLite file with the deterministic `stub` LLM and
+lexical `stub` embeddings, Celery tasks run inline and the demo corpus
+preloaded. Only vector search differs (an exact cosine search in Python,
+since SQLite has no pgvector). Use it for UI and API work; use `make up`
+for anything that touches Postgres, Redis, nginx or the worker.
 
 ## Prerequisites
 

@@ -62,7 +62,15 @@ WORKDIR /app
 COPY . .
 RUN chmod +x entrypoint.sh
 
-RUN useradd -m appuser && chown -R appuser /app
+# The upload volume is mounted at /data/uploads (docker-compose.prod.yml,
+# volume `uploads`, shared by the API colors and the ingest worker).
+# Create the mount point here, owned by appuser: Docker seeds an empty
+# named volume from the image directory, ownership included, so the
+# non-root process can write to it. Without this, os.makedirs() under
+# /data fails with PermissionError and every upload returns HTTP 500.
+RUN useradd -m appuser \
+    && mkdir -p /data/uploads \
+    && chown -R appuser /app /data
 USER appuser
 
 EXPOSE 8000

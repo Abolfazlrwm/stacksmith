@@ -14,9 +14,23 @@ from __future__ import annotations
 
 import logging
 import os
+from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import Any
 
 log = logging.getLogger(__name__)
+
+# A history turn: {"role": "user" | "assistant", "content": str}.
+HistoryTurn = dict[str, str]
+
+# Prior turns sent with a follow-up question, newest last. Bounded so a
+# long conversation cannot grow the prompt (and the bill) without limit.
+MAX_HISTORY_MESSAGES = 6
+MAX_HISTORY_CHARS_PER_MESSAGE = 2000
+
+
+class LLMUnavailable(RuntimeError):
+    """The configured provider failed (network, auth, timeout, bad reply)."""
 
 
 @dataclass
@@ -42,14 +56,46 @@ def get_model() -> str:
     return os.environ.get("DOCUBOT_LLM_MODEL", defaults.get(provider, "gpt-4o-mini"))
 
 
+def get_timeout() -> float:
+    """Per-request provider timeout in seconds.
+
+    Must stay below GUNICORN_TIMEOUT (60 s by default): if the provider is
+    slower than the worker timeout, gunicorn kills the worker mid-request
+    and the client gets a bare 502 from nginx with nothing persisted.
+    """
+    return float(os.environ.get("DOCUBOT_LLM_TIMEOUT", "45"))
+
+
+def trim_history(history: Sequence[HistoryTurn] | None) -> list[HistoryTurn]:
+    """Keep the last MAX_HISTORY_MESSAGES well-formed turns, each truncated."""
+    turns = [
+        {"role": t["role"], "content": t["content"][:MAX_HISTORY_CHARS_PER_MESSAGE]}
+        for t in (history or [])
+        if t.get("role") in ("user", "assistant") and t.get("content")
+    ]
+    return turns[-MAX_HISTORY_MESSAGES:]
+
+
 def answer(
-    question: str, context_passages: list[str], *, owner: str = ""
+    question: str,
+    context_passages: list[str],
+    *,
+    owner: str = "",
+    history: Sequence[HistoryTurn] | None = None,
 ) -> LLMResponse:
     """Answer `question` using the retrieved `context_passages`.
 
     The system prompt instructs the model to answer only from the context
     and to cite by [1], [2], ... — the chat view maps these back to the
     actual documents and returns structured citations.
+
+    `history` holds earlier turns of the same conversation so follow-ups
+    ("and how often does it run?") can be understood. Only the current
+    question carries context passages, so citation numbers always refer to
+    this turn's retrieval.
+
+    Provider failures are raised as LLMUnavailable; an unknown provider
+    raises NotImplementedError (a configuration error).
     """
     provider = get_provider()
     if provider == "stub":
@@ -82,25 +128,45 @@ def answer(
             + f"\n\n---\n\nQuestion: {question}"
         )
 
-    if provider == "openai":
-        return _answer_openai(system, user_msg)
-    if provider == "anthropic":
-        return _answer_anthropic(system, user_msg)
-    if provider == "ollama":
-        return _answer_ollama(system, user_msg)
-    raise NotImplementedError(f"unsupported LLM provider: {provider!r}")
+    adapters = {
+        "openai": _answer_openai,
+        "anthropic": _answer_anthropic,
+        "ollama": _answer_ollama,
+    }
+    adapter = adapters.get(provider)
+    if adapter is None:
+        raise NotImplementedError(f"unsupported LLM provider: {provider!r}")
+    turns = trim_history(history)
+    try:
+        return adapter(system, user_msg, turns)
+    except Exception as exc:  # noqa: BLE001 - SDKs raise many unrelated types
+        raise LLMUnavailable(
+            f"{provider} request failed: {type(exc).__name__}"
+        ) from exc
 
 
-def _answer_openai(system: str, user: str) -> LLMResponse:
+def _chat_messages(system: str, user: str, history: Sequence[HistoryTurn]) -> list[Any]:
+    """OpenAI-style message list: system, prior turns, current question.
+
+    Typed as list[Any]: the SDKs declare per-role TypedDicts, and these
+    plain dicts are exactly those shapes.
+    """
+    return [
+        {"role": "system", "content": system},
+        *({"role": t["role"], "content": t["content"]} for t in history),
+        {"role": "user", "content": user},
+    ]
+
+
+def _answer_openai(
+    system: str, user: str, history: Sequence[HistoryTurn] = ()
+) -> LLMResponse:
     from openai import OpenAI
 
-    client = OpenAI()
+    client = OpenAI(timeout=get_timeout(), max_retries=1)
     resp = client.chat.completions.create(
         model=get_model(),
-        messages=[
-            {"role": "system", "content": system},
-            {"role": "user", "content": user},
-        ],
+        messages=_chat_messages(system, user, history),
         temperature=float(os.environ.get("DOCUBOT_LLM_TEMPERATURE", "0.2")),
         max_tokens=int(os.environ.get("DOCUBOT_LLM_MAX_TOKENS", "800")),
     )
@@ -114,15 +180,19 @@ def _answer_openai(system: str, user: str) -> LLMResponse:
     return LLMResponse(text=choice.message.content or "", model=resp.model, usage=usage)
 
 
-def _answer_anthropic(system: str, user: str) -> LLMResponse:
+def _answer_anthropic(
+    system: str, user: str, history: Sequence[HistoryTurn] = ()
+) -> LLMResponse:
     from anthropic import Anthropic
 
-    client = Anthropic()
+    client = Anthropic(timeout=get_timeout(), max_retries=1)
+    # Anthropic takes the system prompt separately; drop it from the list.
+    messages = _chat_messages(system, user, history)[1:]
     resp = client.messages.create(
         model=get_model(),
         system=system,
         max_tokens=int(os.environ.get("DOCUBOT_LLM_MAX_TOKENS", "800")),
-        messages=[{"role": "user", "content": user}],
+        messages=messages,
     )
     text = "".join(block.text for block in resp.content if hasattr(block, "text"))
     usage = {
@@ -132,7 +202,9 @@ def _answer_anthropic(system: str, user: str) -> LLMResponse:
     return LLMResponse(text=text, model=resp.model, usage=usage)
 
 
-def _answer_ollama(system: str, user: str) -> LLMResponse:
+def _answer_ollama(
+    system: str, user: str, history: Sequence[HistoryTurn] = ()
+) -> LLMResponse:
     """Ollama via its OpenAI-compatible endpoint — no SDK needed, just httpx.
 
     Set DOCUBOT_OLLAMA_URL to point at the local Ollama instance (default
@@ -145,14 +217,12 @@ def _answer_ollama(system: str, user: str) -> LLMResponse:
         f"{base}/v1/chat/completions",
         json={
             "model": get_model(),
-            "messages": [
-                {"role": "system", "content": system},
-                {"role": "user", "content": user},
-            ],
+            "messages": _chat_messages(system, user, history),
             "temperature": float(os.environ.get("DOCUBOT_LLM_TEMPERATURE", "0.2")),
             "max_tokens": int(os.environ.get("DOCUBOT_LLM_MAX_TOKENS", "800")),
         },
-        timeout=120.0,
+        # Was a fixed 120 s, i.e. longer than gunicorn's 60 s worker timeout.
+        timeout=get_timeout(),
     )
     resp.raise_for_status()
     data = resp.json()

@@ -48,10 +48,10 @@ INSTALLED_APPS = [
 
 # SecurityMiddleware must be first to set HSTS / redirect / content-type
 # headers. CsrfViewMiddleware and XFrameOptionsMiddleware are
-# defense-in-depth for the admin and future session-backed views — the
-# chat and documents APIs are not CSRF-protected today (the reverse
-# proxy authenticates and sets X-Docubot-Owner), but the admin and any
-# future session view are.
+# defense-in-depth for the admin and session-backed views. The JSON API
+# has no session auth, so Django's CSRF check does not cover it; instead
+# CrossOriginWriteMiddleware rejects cross-site writes under /api/, which
+# matters as soon as nginx Basic Auth gives browsers ambient credentials.
 #
 # RateLimitMiddleware runs after CommonMiddleware (so request.path is
 # resolved) and before auth — it must reject a flood before the view
@@ -61,6 +61,9 @@ MIDDLEWARE = [
     "django.contrib.sessions.middleware.SessionMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.common.CommonMiddleware",
+    # Cross-site writes are rejected before they can consume rate-limit
+    # budget or reach a view (see config/origin.py).
+    "config.origin.CrossOriginWriteMiddleware",
     "config.ratelimit.RateLimitMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
@@ -75,7 +78,11 @@ WSGI_APPLICATION = "config.wsgi.application"
 # API container (writes here on upload) and the worker container (reads here
 # during ingestion). See docker-compose.prod.yml for the volume mount.
 DOCUBOT_UPLOAD_ROOT = os.environ.get("DOCUBOT_UPLOAD_ROOT", "/data/uploads")
-# Max upload size the app will accept; nginx enforces a separate limit.
+# Max upload size the app will accept (413 above it). nginx enforces the
+# same ceiling with client_max_body_size; keep the two in agreement.
+DOCUBOT_MAX_UPLOAD_BYTES = int(
+    os.environ.get("DOCUBOT_MAX_UPLOAD_BYTES", str(50 * 1024 * 1024))
+)
 DATA_UPLOAD_MAX_MEMORY_SIZE = 50 * 1024 * 1024  # 50 MB
 FILE_UPLOAD_MAX_MEMORY_SIZE = 50 * 1024 * 1024
 

@@ -39,10 +39,26 @@ class MessageSerializer(serializers.ModelSerializer):
 
 
 class ConversationSerializer(serializers.ModelSerializer):
+    # Annotated by the views (Count("messages")); not a model field.
+    message_count = serializers.IntegerField(read_only=True)
+
     class Meta:
         model = Conversation
-        fields = ("id", "title", "created_at", "updated_at")
-        read_only_fields = ("id", "created_at", "updated_at")
+        fields: tuple[str, ...] = (
+            "id",
+            "title",
+            "created_at",
+            "updated_at",
+            "message_count",
+        )
+        read_only_fields = ("id", "created_at", "updated_at", "message_count")
+
+
+class ConversationDetailSerializer(ConversationSerializer):
+    messages = MessageSerializer(many=True, read_only=True)
+
+    class Meta(ConversationSerializer.Meta):
+        fields = (*ConversationSerializer.Meta.fields, "messages")
 
 
 class ChatRequestSerializer(serializers.Serializer):

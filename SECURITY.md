@@ -2,12 +2,13 @@
 
 ## Supported Versions
 
-StackSmith is at `v1.3.2`. Security fixes land on the **latest release line**;
+StackSmith is at `v1.4.0`. Security fixes land on the **latest release line**;
 there is no long-term-support branch yet.
 
 | Version | Supported |
 |---------|-----------|
-| 1.3.x (latest) | yes |
+| 1.4.x (latest) | yes |
+| 1.3.x | no |
 | 1.2.x | no |
 | 1.1.x | no |
 | 1.0.x | no |
@@ -65,7 +66,8 @@ documents what multi-host isolation would require).
 
 ## Automated security scanning
 
-Security automation combines CI workflows with dependency automation. Trigger scope differs by workflow; see each workflow file for its exact events:
+Security automation combines CI workflows with dependency automation. Trigger
+scope differs by workflow; see each workflow file for its exact events:
 
 - **CodeQL** (`.github/workflows/codeql.yml`) — semantic analysis of the
   Python app code. Runs on push, PR, and weekly on Monday. Results upload
@@ -148,6 +150,25 @@ likely-affected component before filing:
 - **The limiter fails OPEN** if Redis is unreachable — the readiness
   probe catches Redis-down independently, and the limiter must not
   become a new single point of failure.
+
+### Tenancy and cross-site writes (v1.4.0 — ADR-0040)
+
+- **One owner resolver.** `config/tenancy.py` turns `X-Docubot-Owner`
+  into the owner for every query: missing or blank is the shared
+  `anonymous` tenant, values over 128 characters or with control
+  characters are a 400. Retrieval refuses to run without an owner, so no
+  code path can search across tenants. Another owner's document or
+  conversation id is a 404, never a 403, so ids cannot be probed.
+- **The proxy must own the header.** nginx overwrites
+  `X-Docubot-Owner` with `$remote_user`; never expose the app's port 8000
+  directly, or clients can choose their own tenant.
+- **Cross-site writes are rejected.** POST/PUT/PATCH/DELETE under
+  `/api/` that a browser marks as cross-site (`Sec-Fetch-Site` or a
+  foreign `Origin`) get a 403, so cached Basic Auth credentials cannot be
+  ridden by another site (CSRF). Allow extra UI origins with
+  `DOCUBOT_CORS_ORIGINS`.
+- **Errors do not leak internals.** Ingestion failures shown to users are
+  fixed sentences; provider and filesystem details stay in the logs.
 
 ### TLS, network, monitoring
 

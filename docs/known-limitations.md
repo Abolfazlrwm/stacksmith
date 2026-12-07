@@ -14,6 +14,18 @@ What works today is proven in CI. What does not is listed here, honestly.
   only. Swapping to DigitalOcean or AWS requires changing the provider
   block (ADR-0021).
 
+- **The upload volume is not in the backup.** `scripts/backup-db.sh`
+  dumps Postgres only. Extracted text and chunks live in Postgres, so a
+  restored database still answers questions and `reindex` re-chunks from
+  the stored text; byte-exact originals need the `stacksmith_uploads`
+  volume backed up separately (ADR-0039).
+- **No built-in login.** Identity comes from the reverse proxy
+  (`X-Docubot-Owner`). Without nginx auth every visitor shares the
+  `anonymous` tenant (ADR-0040).
+- **Changing the embedding model needs a migration.** The `embedding`
+  column is 384-dimensional; a provider with another size is rejected at
+  ingest with a clear error rather than migrated automatically.
+
 ## Tested but not in production
 
 - The backup and restore scripts are tested in CI against a fresh
@@ -27,6 +39,14 @@ What works today is proven in CI. What does not is listed here, honestly.
   provider quirks).
 
 ## Recently closed
+
+- **Uploads failed in the production stack** (closed v1.4.0, ADR-0039).
+  No shared, writable upload volume existed, so every upload returned 500;
+  CI now fails if upload → ingest → cited answer does not work end to end.
+- **Cross-tenant retrieval with a blank owner and CSRF on the API**
+  (closed v1.4.0, ADR-0040).
+- **Retrieval only tested without a database** (closed v1.4.0). The
+  `integration` job runs the suite on pgvector with the real migrations.
 
 - **cosign verify at deploy time** (closed v1.2.0, ADR-0025). The
   deploy-time cosign gate in `scripts/deploy.sh` is now proven in CI by a

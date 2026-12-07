@@ -14,6 +14,10 @@ x-app: &appdef
   image: ${APP_IMAGE:-stacksmith/app:latest}
   env_file: .env
   command: /app/entrypoint.sh
+  # Uploaded bytes are written here by the API and read back by the
+  # ingest worker, so both must mount the same volume. See ADR-0039.
+  volumes:
+    - uploads:/data/uploads
   depends_on:
     postgres:
       condition: service_healthy
@@ -40,9 +44,13 @@ services:
     build:
       context: ./app
       dockerfile: Dockerfile
-    image: stacksmith/app:latest
+    # Same image as the API colors: the worker runs the ingest code that
+    # the API enqueues, so a signed APP_IMAGE must cover it too.
+    image: ${APP_IMAGE:-stacksmith/app:latest}
     env_file: .env
     command: celery -A config worker -l info --concurrency 2
+    volumes:
+      - uploads:/data/uploads
     depends_on:
       postgres:
         condition: service_healthy
@@ -55,7 +63,7 @@ services:
     build:
       context: ./app
       dockerfile: Dockerfile
-    image: stacksmith/app:latest
+    image: ${APP_IMAGE:-stacksmith/app:latest}
     env_file: .env
     command: celery -A config beat -l info
     depends_on:
@@ -133,3 +141,8 @@ services:
 volumes:
   pgdata:
     name: stacksmith_pgdata
+  # Raw uploaded documents (keyed by owner + SHA-256). Extracted text and
+  # chunks live in Postgres, so a lost volume only blocks byte-exact
+  # re-ingestion; reindex falls back to the stored text (ADR-0039).
+  uploads:
+    name: stacksmith_uploads

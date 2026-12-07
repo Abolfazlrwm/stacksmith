@@ -13,6 +13,12 @@ class Conversation(models.Model):
 
     class Meta:
         ordering = ("-updated_at",)
+        indexes = [
+            # GET /api/conversations/ lists one owner's threads, newest first.
+            models.Index(
+                fields=["owner", "-updated_at"], name="conv_owner_updated_idx"
+            ),
+        ]
 
 
 class Message(models.Model):

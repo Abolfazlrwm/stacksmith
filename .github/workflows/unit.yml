@@ -37,8 +37,9 @@ jobs:
         # are lazy imports by design (see rag/embeddings.py); the unit
         # suite exercises the embedding layer through its documented stub
         # provider, so the heavy wheels are deliberately not installed
-        # here. DB-backed behavior is covered by the smoke stack and the
-        # drill workflows; this job proves the pure logic layers.
+        # here. API / ORM / ingest-task tests run on SQLite via
+        # config.settings_test; the `integration` job below re-runs the
+        # suite against a real pgvector Postgres with the real migrations.
         #
         # pytest-cov measures coverage; the fail-under gate lives in
         # pyproject.toml [tool.coverage.report] (currently 65%, with the
@@ -46,7 +47,7 @@ jobs:
         # as an artifact so a coverage trend can be inspected per-PR.
         run: |
           grep -vE '^(torch|sentence-transformers)==' app/requirements.txt > /tmp/reqs.txt
-          python -m pip install -r /tmp/reqs.txt pytest==8.3.3 pytest-cov==5.0.0
+          python -m pip install -r /tmp/reqs.txt pytest==8.3.3 pytest-cov==5.0.0 pytest-django==4.9.0
 
       - name: Run the unit suite with coverage
         # --cov reads [tool.coverage.run] and [tool.coverage.report] from
@@ -57,6 +58,11 @@ jobs:
           python -m pytest app/tests -v --tb=short \
             --cov=app --cov-report=term-missing --cov-report=xml:coverage.xml
 
+      - name: End-to-end product check (no services)
+        # Upload -> ingest -> grounded answer -> follow-up -> history through
+        # the real HTTP stack, on SQLite with the stub providers.
+        run: python scripts/dev_preview.py --check
+
       - name: Upload coverage report
         if: always()
         uses: actions/upload-artifact@v7
@@ -64,3 +70,53 @@ jobs:
           name: coverage-report
           path: coverage.xml
           retention-days: 14
+
+  integration:
+    name: Django app tests on pgvector Postgres
+    # The same suite as above, against the production database engine with
+    # the real migrations (CREATE EXTENSION vector, the HNSW index), plus
+    # the tests marked `postgres` that need pgvector operators.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_DB: docubot
+          POSTGRES_USER: docubot
+          POSTGRES_PASSWORD: ci-integration
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U docubot -d docubot"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DOCUBOT_TEST_DB: postgres
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: docubot
+      POSTGRES_USER: docubot
+      POSTGRES_PASSWORD: ci-integration
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install the unit-test dependency subset
+        run: |
+          grep -vE '^(torch|sentence-transformers)==' app/requirements.txt > /tmp/reqs.txt
+          python -m pip install -r /tmp/reqs.txt pytest==8.3.3 pytest-django==4.9.0
+
+      - name: Models and migrations are in sync
+        working-directory: app
+        env:
+          DJANGO_SETTINGS_MODULE: config.settings_test
+        run: python manage.py makemigrations --check --dry-run
+
+      - name: Run the suite against pgvector
+        run: python -m pytest app/tests -v --tb=short -rs

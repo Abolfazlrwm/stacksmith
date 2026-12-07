@@ -21,8 +21,8 @@
 [![Release](https://img.shields.io/github/v/release/Abolfazlrwm/stacksmith?sort=semver)](https://github.com/Abolfazlrwm/stacksmith/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Conventional Commits](https://img.shields.io/badge/commits-conventional-fe5d0f)](https://github.com/Abolfazlrwm/stacksmith/blob/main/docs/adr/0032-enforce-conventional-commits.md)
-[![tests](https://img.shields.io/badge/tests-127%20passing-34D399)](https://github.com/Abolfazlrwm/stacksmith/actions/workflows/unit.yml)
-[![ADRs](https://img.shields.io/badge/ADRs-32-38BDF8)](docs/adr/INDEX.md)
+[![tests](https://img.shields.io/badge/tests-249%20passing-34D399)](https://github.com/Abolfazlrwm/stacksmith/actions/workflows/unit.yml)
+[![ADRs](https://img.shields.io/badge/ADRs-34-38BDF8)](docs/adr/INDEX.md)
 
 **🌐 Live demo → <https://stacksmith-demo.vercel.app>** ·
 mirror: <https://abolfazlrwm.github.io/stacksmith/> ·
@@ -55,7 +55,7 @@ mirror: <https://abolfazlrwm.github.io/stacksmith/> ·
 - [Quick start](#quick-start)
 - [Architecture](#architecture)
 - [What works today (proven in CI)](#what-works-today-proven-in-ci)
-- [Architecture decisions (32 ADRs)](#architecture-decisions-32-adrs)
+- [Architecture decisions (34 ADRs)](#architecture-decisions-34-adrs)
 - [Stability & maturity](#stability)
 - [Runbooks](#runbooks)
 - [Star history](#star-history)
@@ -125,8 +125,37 @@ that proves it on every push.
 - **Self-hosted** — original files and the database stay on your machine.
   Retrieved excerpts are sent to the LLM endpoint you configure; use a local
   provider when document content must never leave the host.
-- **Multi-user** — per-user document collections and chat history.
+- **Multi-user** — per-user document collections and chat history,
+  enforced by one tenant resolver; another user's ids are always a 404.
+- **Multi-turn conversations** — follow-up questions keep context; history
+  is browsable, deep-linkable (`/app/#c=<id>`) and deletable.
+- **Document lifecycle** — upload several files at once, watch ingestion,
+  see why a file failed, reindex or delete it.
+- **Honest data boundary** — the UI tells users when a remote LLM or
+  embedding provider will receive their excerpts, and loads nothing from
+  third-party hosts.
 - **Open source** — MIT licensed, no proprietary runtime.
+
+<p align="center">
+<img src="docs/screenshots/app-chat.png" width="100%"
+  alt="docubot chat UI: document library, conversation history, cited answer"><br>
+<em>The self-hosted chat UI at <code>/app/</code><br>
+(captured from a local run with the deterministic stub providers).</em>
+</p>
+
+### API at a glance
+
+| Endpoint | Purpose |
+|---|---|
+| `POST /api/documents/` · `GET /api/documents/[?status=]` | Upload (multipart) · list your documents |
+| `GET` / `DELETE /api/documents/<id>/` | Inspect · delete (chunks and stored file too) |
+| `POST /api/documents/<id>/reindex/` | Retry a failed or stuck document, rebuild chunks |
+| `POST /api/chat/` | Ask; pass `conversation_id` for a follow-up |
+| `GET /api/conversations/` · `GET` / `DELETE /api/conversations/<id>/` | Conversation history |
+| `GET /api/me/` | Effective identity and data-boundary flags |
+
+Full contract: [`docs/api/product-openapi.json`](docs/api/product-openapi.json)
+(kept in sync with the code by `app/tests/test_openapi_contract.py`).
 
 ## Operational features (StackSmith)
 
@@ -146,8 +175,9 @@ that proves it on every push.
   set at the app (not just the proxy), upload path validates extension,
   magic bytes, UTF-8, and rejects path-traversal names (ADR-0037);
   `/api/chat/` rate-limited at 60/min per owner to cap LLM cost
-  cascades (ADR-0038); 112 pytest unit tests guard the app's security
-  edges.
+  cascades (ADR-0038); one tenant resolver and cross-site write
+  rejection on `/api/` (ADR-0040); 249 tests, run on SQLite and again on
+  real pgvector in CI, guard the app's security edges.
 - **Infrastructure as code** — Terraform for Hetzner + DigitalOcean.
 
 ## Stability
@@ -160,7 +190,7 @@ adds the SLO/SLI layer:
 | Scripts (`deploy.sh`, `backup-db.sh`, etc.) | CLI is stable; no breaking changes in v1.x |
 | Compose (`docker-compose.prod.yml`) | Service names and volumes are stable |
 | CI workflows (28) | No workflow removed without a replacement |
-| ADRs (32) | No ADR reversed without a superseding ADR |
+| ADRs (34) | No ADR reversed without a superseding ADR |
 
 ## Maturity model
 
@@ -266,7 +296,7 @@ diagrams (topology, CI pipeline, deploy sequence, backup/DR flow).
 See [docs/api/health-openapi.json](docs/api/health-openapi.json) for the
 OpenAPI 3.0 spec.
 
-## Architecture decisions (32 ADRs)
+## Architecture decisions (34 ADRs)
 
 ADR numbers are non-contiguous — gaps (0021/22, 0024, 0026/27, 0029)
 are drafts that were merged into adjacent ADRs before publication and
@@ -332,7 +362,7 @@ below; keep this navigation list in sync with the canonical
 ├── terraform/                    # multi-provider VPS provisioning
 ├── deploy/systemd/               # backup timer + service units
 └── docs/
-    ├── adr/                      # 32 ADRs
+    ├── adr/                      # 34 ADRs
     ├── runbooks/                 # 4 runbooks
     ├── architecture.md           # 4 Mermaid diagrams
     ├── configuration.md          # env-var reference

@@ -41,15 +41,22 @@ make smoke             # run the local smoke path
    # lazy imports; the suite exercises the embedding layer through
    # its documented stub provider.
    grep -vE '^(torch|sentence-transformers)==' app/requirements.txt \
-     | python -m pip install -r /dev/stdin pytest==8.3.3 markdown
+     | python -m pip install -r /dev/stdin pytest==8.3.3 pytest-django==4.9.0
    python -m pytest app/tests -v --tb=short
    ```
 
-   The suite is 127 tests covering ingestion, chunking, citation
-   resolution, upload validation, the rate limiter, the version
-   plumbing, the LLM adapters, the embedding stub, and the request
-   serializers. It runs in under a second and needs no database —
-   proving the wiring that ships.
+   The suite is 249 tests: the pure logic layers (ingestion, chunking,
+   citations, upload validation, rate limiting, LLM adapters, embeddings)
+   plus the API, the ORM and the ingest task on an in-memory SQLite
+   database (`config/settings_test.py`). It needs no services and runs
+   in seconds. To run it against pgvector like the `integration` CI job:
+
+   ```bash
+   docker run -d --name docubot-pg -p 5432:5432 -e POSTGRES_DB=docubot \
+     -e POSTGRES_USER=docubot -e POSTGRES_PASSWORD=dev pgvector/pgvector:pg17
+   DOCUBOT_TEST_DB=postgres POSTGRES_HOST=localhost POSTGRES_PASSWORD=dev \
+     python -m pytest app/tests -v
+   ```
 
 4. Commit with [Conventional Commits](https://www.conventionalcommits.com/).
    The body should say *why*, not restate the diff. See the format rules
