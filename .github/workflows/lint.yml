@@ -42,7 +42,20 @@ jobs:
             echo ":: shellcheck $f"
             shellcheck -x "$f" || status=1
           done
+          # The git hooks are shell too.
+          for f in .githooks/*; do
+            echo ":: shellcheck $f"
+            shellcheck -x "$f" || status=1
+          done
           exit "$status"
+
+  git-hooks:
+    name: git hooks behave
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: pre-push refuses only unpublished fixup!/squash! commits
+        run: bash scripts/test_pre_push_hook.sh
 
   compose-config:
     name: compose config
