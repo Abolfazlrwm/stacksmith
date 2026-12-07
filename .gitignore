@@ -37,3 +37,5 @@ commitlint/package-lock.json
 
 # Default upload root for the test suite (config/settings_test.py)
 app/.test-uploads/
+# Local preview data (scripts/dev_preview.py)
+.dev-preview/

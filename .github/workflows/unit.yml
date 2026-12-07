@@ -58,6 +58,11 @@ jobs:
           python -m pytest app/tests -v --tb=short \
             --cov=app --cov-report=term-missing --cov-report=xml:coverage.xml
 
+      - name: End-to-end product check (no services)
+        # Upload -> ingest -> grounded answer -> follow-up -> history through
+        # the real HTTP stack, on SQLite with the stub providers.
+        run: python scripts/dev_preview.py --check
+
       - name: Upload coverage report
         if: always()
         uses: actions/upload-artifact@v7
