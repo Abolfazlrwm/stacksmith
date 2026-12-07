@@ -31,8 +31,15 @@ if "testserver" not in _hosts.split(","):
         f"{_hosts},testserver" if _hosts else "testserver"
     )
 
-from .settings import *  # noqa: E402,F403
-from .settings import BASE_DIR, INSTALLED_APPS  # noqa: E402
+from . import settings as _production  # noqa: E402
+
+# Inherit every setting explicitly (Django settings are the UPPERCASE names)
+# instead of `import *`, so the module namespace stays well-defined.
+globals().update(
+    {name: value for name, value in vars(_production).items() if name.isupper()}
+)
+BASE_DIR = _production.BASE_DIR
+INSTALLED_APPS = _production.INSTALLED_APPS
 
 TEST_DB = os.environ.get("DOCUBOT_TEST_DB", "sqlite").lower()
 

@@ -31,6 +31,19 @@ class InvalidOwner(ValueError):
     """The owner header is present but unusable."""
 
 
+TOO_LONG = f"owner must be at most {MAX_OWNER_LEN} characters"
+HAS_CONTROL_CHARS = "owner must not contain control characters"
+
+
+def owner_problem(value: str) -> str | None:
+    """Return a fixed description of what is wrong with `value`, or None."""
+    if len(value) > MAX_OWNER_LEN:
+        return TOO_LONG
+    if _CONTROL_CHARS.search(value):
+        return HAS_CONTROL_CHARS
+    return None
+
+
 def normalize_owner(raw: str | None) -> str:
     """Return the canonical owner for a raw header value.
 
@@ -40,17 +53,21 @@ def normalize_owner(raw: str | None) -> str:
     value = (raw or "").strip()
     if not value:
         return ANONYMOUS_OWNER
-    if len(value) > MAX_OWNER_LEN:
-        raise InvalidOwner(f"owner must be at most {MAX_OWNER_LEN} characters")
-    if _CONTROL_CHARS.search(value):
-        raise InvalidOwner("owner must not contain control characters")
+    problem = owner_problem(value)
+    if problem is not None:
+        raise InvalidOwner(problem)
     return value
 
 
 def owner_from_request(request) -> str:
-    """Resolve the owner for a DRF/Django request; invalid values raise 400."""
-    try:
-        return normalize_owner(request.headers.get(OWNER_HEADER))
-    except InvalidOwner as exc:
+    """Resolve the owner for a DRF/Django request; invalid values raise 400.
+
+    The 400 message is built from the constants above, never from an
+    exception object, so no exception text can reach a response.
+    """
+    value = (request.headers.get(OWNER_HEADER) or "").strip()
+    problem = owner_problem(value) if value else None
+    if problem is not None:
         # ParseError renders as {"detail": "..."} with status 400.
-        raise ParseError(f"invalid {OWNER_HEADER} header: {exc}") from exc
+        raise ParseError(f"invalid {OWNER_HEADER} header: {problem}")
+    return normalize_owner(value)

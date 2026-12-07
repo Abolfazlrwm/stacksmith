@@ -63,13 +63,15 @@ def test_delete_removes_row_chunks_and_file(api, upload_root):
 
 def test_delete_succeeds_when_the_file_is_already_gone(api, upload_root):
     doc = _doc()
-    assert api.delete(f"/api/documents/{doc.id}/", **ALICE).status_code == 204
+    resp = api.delete(f"/api/documents/{doc.id}/", **ALICE)
+    assert resp.status_code == 204
 
 
 def test_delete_of_another_owners_document_is_404_and_keeps_it(api, upload_root):
     write_upload("alice", SHA, DATA)
     doc = _doc()
-    assert api.delete(f"/api/documents/{doc.id}/", **BOB).status_code == 404
+    resp = api.delete(f"/api/documents/{doc.id}/", **BOB)
+    assert resp.status_code == 404
     assert Document.objects.filter(id=doc.id).exists()
     assert read_upload("alice", SHA) == DATA
 
@@ -139,7 +141,8 @@ def test_reindex_recovers_a_stale_ingesting_document(api):
 
 def test_reindex_of_another_owners_document_is_404(api):
     doc = _doc()
-    assert api.post(f"/api/documents/{doc.id}/reindex/", **BOB).status_code == 404
+    resp = api.post(f"/api/documents/{doc.id}/reindex/", **BOB)
+    assert resp.status_code == 404
     assert Document.objects.get(id=doc.id).status == Document.Status.READY
 
 

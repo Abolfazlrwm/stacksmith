@@ -81,13 +81,15 @@ def test_detail_query_count_does_not_grow_with_messages(
 def test_other_owners_conversation_is_404(api):
     conv = _conv()
     assert api.get(f"/api/conversations/{conv.id}/", **BOB).status_code == 404
-    assert api.delete(f"/api/conversations/{conv.id}/", **BOB).status_code == 404
+    resp = api.delete(f"/api/conversations/{conv.id}/", **BOB)
+    assert resp.status_code == 404
     assert Conversation.objects.filter(id=conv.id).exists()
 
 
 def test_delete_removes_conversation_and_messages(api):
     conv = _conv(turns=3)
-    assert api.delete(f"/api/conversations/{conv.id}/", **ALICE).status_code == 204
+    resp = api.delete(f"/api/conversations/{conv.id}/", **ALICE)
+    assert resp.status_code == 204
     assert not Conversation.objects.exists()
     assert not Message.objects.exists()
 
