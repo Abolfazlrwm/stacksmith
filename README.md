@@ -46,6 +46,11 @@ mirror: <https://abolfazlrwm.github.io/stacksmith/> ·
 > Grafana), encrypted off-host backups, blue-green deploys, signed
 > images, and the runbooks + SLOs that make it operable.
 
+**Choosing a project:** [DocuBot](https://github.com/Abolfazlrwm/docubot) is the standalone RAG backend.
+StackSmith includes its own app under `app/` and the single-server deployment stack.
+To see how a restore is verified, start with the [recovery runbook](docs/runbooks/backup-and-restore.md)
+and the [restore drill runs](https://github.com/Abolfazlrwm/stacksmith/actions/workflows/restore-drill.yml).
+
 ## Contents
 
 - [Overview](#overview)
@@ -280,13 +285,13 @@ See [docs/known-limitations.md](docs/known-limitations.md).
 | Doc | What it covers |
 |---|---|
 | [docs/getting-started.md](docs/getting-started.md) | clone → `make up` → dashboards → deploy → backup |
-| [docs/configuration.md](docs/configuration.md) | every env var, defaults, required flags |
+| [docs/CONFIGURATION.md](docs/CONFIGURATION.md) | every env var, defaults, required flags |
 | [docs/architecture.md](docs/architecture.md) | topology, CI pipeline, deploy + backup/DR sequences (Mermaid) |
-| [docs/development.md](docs/development.md) | contributor workflow: tests, lint, ADRs, UI |
-| [docs/faq.md](docs/faq.md) | honest answers — vs. Paperless/khoj/Danswer, hardware, auth, privacy |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | contributor workflow: tests, lint, ADRs, UI |
+| [docs/FAQ.md](docs/FAQ.md) | honest answers — vs. Paperless/khoj/Danswer, hardware, auth, privacy |
 | [docs/known-limitations.md](docs/known-limitations.md) | what is not implemented / not yet run in prod |
 | [docs/runbooks/](docs/runbooks/) | operations, deploy, backup-and-restore, failure playbook |
-| [docs/adr/](docs/adr/INDEX.md) | 32 architecture decision records |
+| [docs/adr/](docs/adr/INDEX.md) | Architecture decisions and their status |
 
 ## Architecture
 
@@ -300,7 +305,7 @@ OpenAPI 3.0 spec.
 
 ADR numbers are non-contiguous — gaps (0021/22, 0024, 0026/27, 0029)
 are drafts that were merged into adjacent ADRs before publication and
-are intentionally not renumbered. The 32 published records are listed
+are intentionally not renumbered. The published records are listed
 below; keep this navigation list in sync with the canonical
 [ADR index](docs/adr/INDEX.md).
 
@@ -336,6 +341,8 @@ below; keep this navigation list in sync with the canonical
 - [ADR-0036: docubot — real product surface, not a health-check stub](docs/adr/0036-docubot-real-product-surface.md)
 - [ADR-0037: app hardening — fail-closed defaults, upload validation](docs/adr/0037-app-hardening-fail-closed-defaults.md)
 - [ADR-0038: rate limiting on the LLM-bearing endpoint](docs/adr/0038-rate-limiting-on-chat-endpoint.md)
+- [ADR-0039: shared uploads for API and worker](docs/adr/0039-shared-upload-volume.md)
+- [ADR-0040: tenant resolution and cross-site writes](docs/adr/0040-tenancy-and-cross-site-writes.md)
 
 ## Runbooks
 
@@ -354,7 +361,7 @@ below; keep this navigation list in sync with the canonical
 ├── docker-compose.tls.yml        # TLS overlay (certbot)
 ├── Makefile                      # one entry point for ops
 ├── scripts/                      # 18 operational scripts
-├── app/                          # minimal Django app (health endpoints)
+├── app/                          # bundled Django document-chat app
 ├── nginx/                        # reverse proxy + upstreams + TLS
 ├── postgres/                     # tuned postgresql.conf
 ├── monitoring/                   # prometheus, alert + recording rules, blackbox
@@ -416,7 +423,7 @@ in [MAINTAINERS.md](docs/MAINTAINERS.md). The short version:
 - Lazy consensus: propose in a PR, proceed if no objection in 3
   days (patch) or 7 days (feature).
 - Architectural decisions are recorded as ADRs
-  ([33 so far](docs/adr/INDEX.md)) — the log is the institutional
+  ([decision index](docs/adr/INDEX.md)) — the log is the institutional
   memory of the project.
 
 ## License
