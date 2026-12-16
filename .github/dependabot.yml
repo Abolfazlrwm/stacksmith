@@ -23,7 +23,7 @@ updates:
         patterns: ["*"]
     labels: ["dependencies", "python"]
     commit-message:
-      prefix: "build(deps)"
+      prefix: "build"
       include: "scope"
 
   # Node tooling — the commitlint config lives in commitlint/.
@@ -38,7 +38,7 @@ updates:
         patterns: ["*"]
     labels: ["dependencies", "javascript"]
     commit-message:
-      prefix: "build(deps)"
+      prefix: "build"
       include: "scope"
 
   # Base images used by the Dockerfiles (python, postgres, redis, nginx).
@@ -50,7 +50,7 @@ updates:
     open-pull-requests-limit: 5
     labels: ["dependencies", "docker"]
     commit-message:
-      prefix: "build(deps)"
+      prefix: "build"
       include: "scope"
 
   # GitHub Actions used by the workflows (checkout, setup-python,
@@ -66,5 +66,5 @@ updates:
         patterns: ["*"]
     labels: ["dependencies", "github-actions"]
     commit-message:
-      prefix: "ci(deps)"
+      prefix: "ci"
       include: "scope"
