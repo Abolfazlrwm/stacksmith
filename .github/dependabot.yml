@@ -19,7 +19,7 @@ updates:
       day: monday
     open-pull-requests-limit: 5
     groups:
-      python-deps:
+      pip:
         patterns: ["*"]
     labels: ["dependencies", "python"]
     commit-message:
@@ -34,7 +34,7 @@ updates:
       day: monday
     open-pull-requests-limit: 5
     groups:
-      npm-deps:
+      npm:
         patterns: ["*"]
     labels: ["dependencies", "javascript"]
     commit-message:
@@ -62,7 +62,7 @@ updates:
       day: monday
     open-pull-requests-limit: 5
     groups:
-      actions-deps:
+      actions:
         patterns: ["*"]
     labels: ["dependencies", "github-actions"]
     commit-message:
