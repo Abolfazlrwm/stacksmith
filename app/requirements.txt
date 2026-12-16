@@ -1,14 +1,14 @@
-Django==6.1.3
+Django==6.1.4
 gunicorn==27.0.1
-psycopg[binary]==3.3.9
+psycopg[binary]==3.3.10
 redis==8.2.0
 celery==5.7.0
-opentelemetry-distro==0.66b2
-opentelemetry-exporter-otlp==1.45.2
-opentelemetry-instrumentation-django==0.66b2
-opentelemetry-instrumentation-psycopg==0.66b2
-opentelemetry-instrumentation-redis==0.66b2
-opentelemetry-instrumentation-celery==0.66b2
+opentelemetry-distro==0.67b1
+opentelemetry-exporter-otlp==1.46.1
+opentelemetry-instrumentation-django==0.67b1
+opentelemetry-instrumentation-psycopg==0.67b1
+opentelemetry-instrumentation-redis==0.67b1
+opentelemetry-instrumentation-celery==0.67b1
 
 # REST API for the chat + documents endpoints.
 djangorestframework==3.18.3
@@ -28,15 +28,15 @@ sentence-transformers==6.3.0
 # add that index. sentence-transformers resolves its torch dep to this
 # exact pin; no --no-deps tricks needed.
 --extra-index-url https://download.pytorch.org/whl/cpu
-torch==2.15.0+cpu
+torch==2.16.0+cpu
 
 # pgvector integration for Django models (provides VectorField + CosineDistance).
 pgvector==0.5.1
 
 # LLM provider clients — chat supports OpenAI, Anthropic, or a local
 # Ollama endpoint. Only one is required at runtime; pick via env var.
-openai==3.60.0
-anthropic==2.14.0
+openai==3.68.0
+anthropic==2.20.0
 httpx==0.29.0
 
 # CORS for the single-page chat UI served from the same origin in prod
