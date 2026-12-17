@@ -1,6 +1,6 @@
 # Multi-stage build for smaller production images.
 # Stage 1: build dependencies in a disposable layer.
-FROM python:3.12-slim AS builder
+FROM python:3.15-slim AS builder
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
@@ -14,7 +14,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
     && pip install --prefix=/install -r requirements.txt
 
 # Stage 2: runtime image — no build tools, no compilers.
-FROM python:3.12-slim AS runtime
+FROM python:3.15-slim AS runtime
 
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
