@@ -41,13 +41,35 @@ updates:
       prefix: "build"
       include: "scope"
 
-  # Base images used by the Dockerfiles (python, postgres, redis, nginx).
+  # Base image of app/Dockerfile (python). The repository root has no
+  # Dockerfile, so pointing this entry at "/" made every docker update
+  # job fail with "No Dockerfiles nor Kubernetes YAML found".
   - package-ecosystem: docker
+    directory: "/app"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    labels: ["dependencies", "docker"]
+    commit-message:
+      prefix: "build"
+      include: "scope"
+
+  # Service images pinned in the root Compose files (pgvector, redis,
+  # nginx, exporters). Major versions such as pgvector pg17 -> pg18 need
+  # a data migration, so they are left for a deliberate manual upgrade.
+  - package-ecosystem: docker-compose
     directory: "/"
     schedule:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    groups:
+      compose:
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     labels: ["dependencies", "docker"]
     commit-message:
       prefix: "build"
