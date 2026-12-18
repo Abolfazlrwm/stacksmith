@@ -50,6 +50,13 @@ updates:
       interval: weekly
       day: monday
     open-pull-requests-limit: 5
+    ignore:
+      # The image follows the Python version CI tests (3.12). Moving to a
+      # new minor is a deliberate change: on 3.15 the build fails because
+      # onnxruntime (pulled in by PyMuPDF) publishes no cp315 wheels (#99).
+      # Patch and digest updates of 3.12 still arrive automatically.
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
     labels: ["dependencies", "docker"]
     commit-message:
       prefix: "build"
