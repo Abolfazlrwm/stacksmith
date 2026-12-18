@@ -1,7 +1,7 @@
 Django==6.1.4
 gunicorn==27.0.1
 psycopg[binary]==3.3.10
-redis==8.2.0
+redis==8.2.1
 celery==5.7.0
 opentelemetry-distro==0.67b1
 opentelemetry-exporter-otlp==1.46.1
@@ -35,8 +35,8 @@ pgvector==0.5.1
 
 # LLM provider clients — chat supports OpenAI, Anthropic, or a local
 # Ollama endpoint. Only one is required at runtime; pick via env var.
-openai==3.68.0
-anthropic==2.20.0
+openai==3.69.1
+anthropic==2.21.0
 httpx==0.29.0
 
 # CORS for the single-page chat UI served from the same origin in prod
