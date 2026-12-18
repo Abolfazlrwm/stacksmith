@@ -1,28 +1,18 @@
 ---
 name: cosign-attest
 
-# Soft gate for build attestations (SLSA provenance / SPDX SBOM) on the
-# latest GHCR image. Kept in a SEPARATE workflow on purpose:
+# Verifies that the newest image on GHCR carries a valid SLSA provenance
+# attestation produced by this repository's registry-build workflow.
 #
-# 2026-11-17 incident: the GHCR READ path from GitHub-hosted runners
-# intermittently blackholed for this image. cosign verify-attestation wedged
-# (each job burned its full clock and was killed by GitHub at the timeout
-# boundary with conclusion "cancelled" - and cancelled jobs never upload
-# logs), and in the very same push chain the `generate SBOM with syft` job
-# was killed by its own 10-min timeout the same way. Meanwhile the WRITE
-# path (push / attest-build-provenance / cosign sign) always worked, and the
-# identical reads verified in seconds from other networks (sandbox:
-# verify-attestation exit=0, payload gitCommit matching the build). So the
-# image and its attestations are fine; only some runner-originated reads
-# wedge. A check that can wedge the runner must never sit inside a hard
-# gate - hence this isolated workflow: on bad days it shows cancelled /
-# soft-failed, on good days green, and nothing else is affected.
-#
-# Verified attestation types:
-# - https://slsa.dev/provenance/v1 (attached by actions/attest-build-provenance)
-# - https://spdx.dev/Document (buildx `sbom: true`)
-# Either one, correctly signed by this repo's workflows, is a pass. The
-# `slsaprovenance` alias maps to v0.2 and does NOT match v1 - use the URI.
+# 2026-12-17 root cause of the long run of "no matching attestations" and
+# cancelled runs: registry-build.yml attaches provenance with
+# actions/attest-build-provenance. That action stores a Sigstore bundle in
+# GitHub's attestation API (and as an OCI referrer). `cosign
+# verify-attestation` only looks for legacy `sha256-<digest>.att` tags, so it
+# could never find the attestation, and its retries spent the job budget on
+# GHCR reads. `gh attestation verify` reads the bundle from the GitHub API and
+# checks the signature, the signing workflow and the predicate type; GHCR is
+# only asked to resolve `:latest` to a digest.
 on:
   workflow_run:
     workflows: ["cosign-sign"]
@@ -35,32 +25,14 @@ on:
 permissions:
   contents: read
   packages: read
+  attestations: read
 
 jobs:
   attest:
-    name: verify build attestations on latest image
+    name: verify SLSA provenance on latest image
     runs-on: ubuntu-latest
-    # Bounded retry loop: 2 attempts x (2 x (90 s call + 10 s SIGKILL grace)
-    # + 60 s sleep) = ~8.7 min + ~10 s setup < the 10-min job timeout, so the
-    # honest failure path (~3 min) and any single-call stall always finish
-    # inside the budget.
-    #
-    # CONFIRMED 2026-11-20 (runs b40403f + dcf6b7d): even with every in-script
-    # call bounded by `timeout -k`, a fully wedged run still dies at GitHub's
-    # timeout boundary with conclusion "cancelled" and NO logs - because the
-    # wedge blocks the runner agent itself (stdout never streams), not just
-    # the cosign child process. "Cancelled" on this workflow is therefore the
-    # EXPECTED, by-design signature of the GHCR read-path incident: this is a
-    # soft gate (continue-on-error), nothing else is affected, and the hard
-    # signature gate (cosign-verify.yml) keeps working during the same window.
     timeout-minutes: 10
-    continue-on-error: true
     steps:
-      - uses: actions/checkout@v7
-
-      - name: Install cosign
-        uses: sigstore/cosign-installer@v3
-
       - name: Log in to GHCR (read-only)
         uses: docker/login-action@v4
         with:
@@ -68,42 +40,35 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Lowercase image name
+      - name: Resolve the digest behind :latest
         id: image
         run: |
-          IMG="ghcr.io/${{ github.repository }}/app"
-          echo "name=$(echo "$IMG" | tr '[:upper:]' '[:lower:]')" >> "$GITHUB_OUTPUT"
-
-      - name: Verify build attestations (SLSA provenance / SPDX SBOM)
-        run: |
-          IMG="${{ steps.image.outputs.name }}"
-          echo "Verifying build attestations on $IMG:latest"
-          # `timeout -k 10 90`: TERM at 90 s, SIGKILL at 100 s - a hung call
-          # can never outlive 100 seconds (see workflow header for why).
-          # 2 attempts x 2 attestation types x 100 s max + sleeps keeps the
-          # whole loop inside the 10-min job budget even if every read wedges.
-          verify_att() {
-            timeout -k 10 90 cosign verify-attestation \
-              --certificate-identity-regexp \
-              "https://github.com/${{ github.repository }}/.github/.+" \
-              --certificate-oidc-issuer \
-              "https://token.actions.githubusercontent.com" \
-              --type "$1" \
-              "$IMG:latest"
-          }
-          for ATTEMPT in 1 2; do
-            if verify_att "https://slsa.dev/provenance/v1"; then
-              echo "SLSA provenance attestation verified (attempt $ATTEMPT)"
+          IMG="ghcr.io/${GITHUB_REPOSITORY,,}/app"
+          for ATTEMPT in 1 2 3; do
+            DIGEST=$(timeout -k 5 60 docker buildx imagetools inspect "$IMG:latest" \
+              --format '{{json .Manifest}}' | jq -r '.digest' || true)
+            if [[ "$DIGEST" == sha256:* ]]; then
+              echo "name=$IMG" >> "$GITHUB_OUTPUT"
+              echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+              echo "$IMG:latest -> $DIGEST (attempt $ATTEMPT)"
               exit 0
             fi
-            if verify_att "https://spdx.dev/Document"; then
-              echo "SPDX SBOM attestation verified (attempt $ATTEMPT)"
-              exit 0
-            fi
-            echo "attestation attempt $ATTEMPT failed - retrying in 60s"
-            sleep 60
+            echo "attempt $ATTEMPT could not resolve $IMG:latest - retrying in 15s"
+            sleep 15
           done
-          echo "cosign verify-attestation failed after 2 attempts" >&2
-          echo "If every attempt died at its timeout, see the workflow header:" >&2
-          echo "the 2026-11-17 GHCR read-path incident is the known cause." >&2
+          echo "could not resolve $IMG:latest after 3 attempts" >&2
           exit 1
+
+      - name: Verify the SLSA provenance attestation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SUBJECT: oci://${{ steps.image.outputs.name }}@${{ steps.image.outputs.digest }}
+        run: |
+          timeout -k 5 180 gh attestation verify "$SUBJECT" \
+            --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/registry-build.yml" \
+            --predicate-type "https://slsa.dev/provenance/v1" \
+            --format json > "$RUNNER_TEMP/verification.json"
+          SUMMARY='.[] | .verificationResult.statement
+            | "verified \(.predicateType) for \(.subject[0].name)@sha256:\(.subject[0].digest.sha256)"'
+          jq -r "$SUMMARY" "$RUNNER_TEMP/verification.json" || echo "verified (summary unavailable)"
