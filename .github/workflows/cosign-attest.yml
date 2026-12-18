@@ -69,5 +69,6 @@ jobs:
             --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/registry-build.yml" \
             --predicate-type "https://slsa.dev/provenance/v1" \
             --format json > "$RUNNER_TEMP/verification.json"
-          jq -r '.[] | .verificationResult.statement | "verified \(.predicateType) for \(.subject[0].name)@sha256:\(.subject[0].digest.sha256)"' \
-            "$RUNNER_TEMP/verification.json" || echo "verified (summary unavailable)"
+          SUMMARY='.[] | .verificationResult.statement
+            | "verified \(.predicateType) for \(.subject[0].name)@sha256:\(.subject[0].digest.sha256)"'
+          jq -r "$SUMMARY" "$RUNNER_TEMP/verification.json" || echo "verified (summary unavailable)"

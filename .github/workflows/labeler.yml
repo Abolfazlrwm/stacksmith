@@ -1,3 +1,4 @@
+---
 # Auto-label PRs by the paths they touch. Runs on PR open/synchronize
 # so the label column is accurate from the moment a PR is filed — no
 # manual triage needed. Configuration lives in .github/labeler.yml.
