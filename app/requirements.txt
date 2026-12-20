@@ -5,7 +5,7 @@ psycopg[binary]==3.3.10
 redis==8.2.1
 celery==5.7.0
 opentelemetry-distro==0.67b1
-opentelemetry-exporter-otlp==1.46.1
+opentelemetry-exporter-otlp==1.46.2
 opentelemetry-instrumentation-django==0.67b1
 opentelemetry-instrumentation-psycopg==0.67b1
 opentelemetry-instrumentation-redis==0.67b1
