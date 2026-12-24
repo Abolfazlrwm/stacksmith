@@ -4,12 +4,12 @@ gunicorn==27.0.1
 psycopg[binary]==3.3.10
 redis==8.2.1
 celery==5.7.0
-opentelemetry-distro==0.67b1
-opentelemetry-exporter-otlp==1.46.1
-opentelemetry-instrumentation-django==0.67b1
-opentelemetry-instrumentation-psycopg==0.67b1
-opentelemetry-instrumentation-redis==0.67b1
-opentelemetry-instrumentation-celery==0.67b1
+opentelemetry-distro==0.67b2
+opentelemetry-exporter-otlp==1.46.2
+opentelemetry-instrumentation-django==0.67b2
+opentelemetry-instrumentation-psycopg==0.67b2
+opentelemetry-instrumentation-redis==0.67b2
+opentelemetry-instrumentation-celery==0.67b2
 
 # REST API for the chat + documents endpoints.
 djangorestframework==3.18.3
@@ -17,7 +17,7 @@ djangorestframework==3.18.3
 # --- docubot: document ingestion + RAG + chat (v1.2.0) ---
 
 # Text extraction from PDF / Markdown / plain text.
-PyMuPDF==2.2
+PyMuPDF==2.3
 markdown==3.11.4
 
 # Local embeddings — runs on the same VPS as the app, no API call.
@@ -36,8 +36,8 @@ pgvector==0.5.1
 
 # LLM provider clients — chat supports OpenAI, Anthropic, or a local
 # Ollama endpoint. Only one is required at runtime; pick via env var.
-openai==3.69.1
-anthropic==2.21.0
+openai==3.73.0
+anthropic==2.22.0
 httpx==0.29.0
 
 # CORS for the single-page chat UI served from the same origin in prod
