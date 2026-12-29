@@ -1,18 +1,20 @@
 ---
 name: release-drafter
 
+# Drafts the next release from merged PRs on every push to main. It no longer
+# runs on pull_request_target: GitHub blocks that trigger by default in public
+# repositories, and the drafter config has no autolabeler that would need it.
 on:
   push:
     branches: [main]
-  pull_request_target:
-    types: [opened, reopened, synchronize]
 
 permissions:
   # Creating/updating the draft release on pushes to main needs
   # contents:write — the API rejects release creation for a
   # read-only token with "Resource not accessible by integration".
   contents: write
-  pull-requests: write
+  # Reading merged PRs for the release notes.
+  pull-requests: read
 
 
 concurrency:
